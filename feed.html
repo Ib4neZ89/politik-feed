@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="symbol-192.png">
+<link rel="apple-touch-icon" href="symbol-180.png">
+<meta name="apple-mobile-web-app-title" content="Politik-Feed">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
+<script>
+// Ohne Dienst im Hintergrund (erster Aufruf, erzwungenes Neuladen) zuerst zur Startseite, sie prüft den Schlüssel
+if (!navigator.serviceWorker?.controller) location.replace('./' + location.hash);
+// Einstellungen, Pins und Gelesenes: im Speicher dieses Geräts, gleiche Aufrufe wie die Datenbank der Claude-Seite
+{
+  const ORT = 'politik-feed-daten', hoerer = [], md = {hasPendingWrites: false, fromCache: false};
+  let D = {}; try { D = JSON.parse(localStorage.getItem(ORT)) || {}; } catch (e) { console.error(e); }
+  const sag = () => { localStorage.setItem(ORT, JSON.stringify(D)); hoerer.forEach(f => f()); };
+  const horche = f => { hoerer.push(f); setTimeout(f, 0); };
+  const db = {
+    doc: p => ({
+      onSnapshot: f => horche(() => f({exists: p in D, data: () => D[p], metadata: md})),
+      set: async d => { D[p] = d; sag(); },
+      delete: async () => { delete D[p]; sag(); }
+    }),
+    collection: c => ({
+      orderBy() { return this; }, limit() { return this; },
+      onSnapshot: f => horche(() => f({docs: Object.keys(D).filter(k => k.startsWith(c + '/')).sort((a, b) => String(D[b].am).localeCompare(String(D[a].am))).slice(0, 1000).map(k => ({id: k.slice(c.length + 1), data: () => D[k]})), metadata: md}))
+    })
+  };
+  window.claude = {use: async n => n === 'db' ? db : null};
+}
+</script>
+<meta charset="utf-8">
+<title>Politik-Feed</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;750&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#15171a,#eceded);--mut:light-dark(#5a6068,#a3a8ae);--flaeche:light-dark(#f1f2f3,#1c1e21);--linie:light-dark(#d9dbde,#33363b);--akzent:light-dark(#c4122f,#ff6b7d);--auf:light-dark(#fff,#1a0508)}
+@supports not (color:light-dark(#fff,#000)){
+:root{--bg:#fff;--ink:#15171a;--mut:#5a6068;--flaeche:#f1f2f3;--linie:#d9dbde;--akzent:#c4122f;--auf:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111214;--ink:#eceded;--mut:#a3a8ae;--flaeche:#1c1e21;--linie:#33363b;--akzent:#ff6b7d;--auf:#1a0508}}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header,main{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+header{padding-block:28px 20px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;font-weight:750;margin:0;letter-spacing:-.02em}
+header p{margin:0;color:var(--mut);font-size:15px}
+#knoepfe{display:flex;flex-wrap:wrap;gap:8px}#knoepfe button{font-size:15px}
+:root:fullscreen{overflow-y:auto;background:var(--bg)}
+main{padding-bottom:56px}
+[hidden]{display:none!important}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--linie);margin-bottom:20px}
+nav div{max-width:1240px;margin:auto;padding-inline:max(10px,calc(3vw - 6px));display:flex;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;padding:0 12px;min-height:48px;display:flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
+nav a[aria-current]{color:var(--ink);border-color:var(--akzent)}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--flaeche);border:1px solid var(--linie);border-radius:10px;min-height:44px;padding:0 12px}
+button{cursor:pointer;font-weight:600}
+#leiste{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin-bottom:10px}
+#leiste input{width:100%}
+#quellen{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#quellen button{font-size:15px;border-radius:22px;padding:0 14px;font-weight:400}
+#quellen button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#fokus{border:1px solid var(--linie);border-radius:14px;margin-bottom:14px}
+#fokus fieldset{border:0;margin:0;padding:4px 16px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px 24px}
+#fokus label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+#fokus .breit{grid-column:1/-1;flex-direction:column;align-items:stretch;gap:4px}
+#fokus p{grid-column:1/-1;margin:0;color:var(--mut);font-size:14px;max-width:70ch}
+#zahl{color:var(--mut);font-size:14px;margin:0 0 12px}
+#liste,#themen{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px;align-items:start}
+.gelesen>a{opacity:.5}
+.fuss{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 6px 6px 16px;color:var(--mut);font-size:14px}
+.fuss button{background:none;border:0;color:var(--mut);font-size:14px;padding:0 10px}
+.auch{list-style:none;margin:0;padding:4px 0 6px;border-top:1px solid var(--linie)}
+.auch a{display:block;padding:7px 16px;font-size:15px}
+.auch b{font-weight:600;color:var(--mut)}
+#mehr{display:block;margin:24px auto 0;padding:0 28px}
+@media(max-width:560px){#leiste{grid-template-columns:1fr 1fr}#leiste input{grid-column:1/-1}}
+.reihe{margin-bottom:30px}
+.kopf{display:flex;align-items:center;gap:10px;margin-bottom:10px;min-height:44px}
+.kopf h2{margin:0;font-size:21px}
+.kopf span{color:var(--mut);font-size:15px;margin-right:auto}
+.pfeil{width:44px;padding:0;flex:none}
+.pfeil::before{content:"";display:block;width:9px;height:9px;border:solid currentColor;border-width:2px 0 0 2px;transform:rotate(-45deg);margin:auto;position:relative;left:2px}
+.pfeil.vor::before{transform:rotate(135deg);left:-2px}
+.pfeil:disabled{opacity:.3;cursor:default}
+@media(hover:none){.pfeil{display:none}}
+.band{list-style:none;margin:0 calc(-1*max(16px,3vw));padding:0 max(16px,3vw) 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:max(16px,3vw);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.band li{flex:0 0 clamp(230px,72vw,270px);scroll-snap-align:start}
+.band article,.band article>a{height:100%}
+.band .thema{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}
+.ohne{display:grid;place-items:center;height:100%;padding:14px;text-align:center;font-weight:600;font-size:18px}
+#pin{border:0;margin:0 0 6px;padding:0;display:flex;gap:10px;max-width:560px}
+#pin input{flex:1}
+.hinweis{color:var(--mut);font-size:14px;margin:0 0 16px;max-width:70ch}
+article{background:var(--flaeche);border-radius:14px;overflow:hidden}
+article>a{display:block;color:inherit;text-decoration:none}
+.bild{position:relative;aspect-ratio:16/9;background:var(--linie)}
+.bild img{width:100%;height:100%;object-fit:cover;display:block}
+.neu{position:absolute;left:12px;top:12px;background:var(--akzent);color:var(--auf);font-weight:600;font-size:14px;line-height:1;padding:6px 10px;border-radius:6px}
+.dauer{position:absolute;right:10px;bottom:10px;background:#000c;color:#fff;font-size:13px;line-height:1;padding:5px 7px;border-radius:5px}
+.text{padding:14px 16px 12px}
+.name{display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--mut);margin:0}
+.name b{color:var(--akzent);font-weight:600}
+h2,h3{font-size:20px;line-height:1.25;font-weight:600;margin:4px 0 6px;overflow-wrap:break-word}
+.thema{margin:0 0 6px;font-size:15px;line-height:1.45}
+.zeit{margin:0;color:var(--mut);font-size:14px}
+a:hover h2,a:hover h3,li a:hover span{text-decoration:underline;text-underline-offset:3px}
+details{border-top:1px solid var(--linie)}
+summary{cursor:pointer;padding:0 16px;min-height:46px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 0}
+details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.band h3{font-size:17px}
+:focus-visible{outline:3px solid var(--akzent);outline-offset:-3px}
+.auch a{color:inherit;text-decoration:none;line-height:1.35}
+.leer{padding:20px 16px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chips button{font-size:15px;border-radius:22px;padding:0 16px}
+.chips button[aria-pressed=true]{background:var(--akzent);color:var(--auf);border-color:var(--akzent)}
+.chips.klein button{min-height:40px;font-weight:400;padding:0 13px}
+.chips.klein button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#eng{scroll-margin-top:64px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+#tafel{margin-bottom:28px}
+#tafel h2{font-size:21px;margin:0 0 4px}
+#tafel h2:not(:first-child){margin-top:28px}
+.rahmen{overflow-x:auto;margin:10px calc(-1*max(16px,3vw)) 10px;padding-inline:max(16px,3vw);scrollbar-width:thin}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 0 9px 18px;border-bottom:1px solid var(--linie);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal;min-width:140px}
+thead th{font-weight:400;color:var(--mut);font-size:14px;padding-block:0;vertical-align:bottom}
+thead button{background:none;border:0;padding:0;font-size:14px;font-weight:400;color:var(--mut);text-align:inherit}
+thead [aria-sort] button{color:var(--ink);font-weight:600}
+tbody th{font-weight:600}
+tbody th button{background:none;border:0;padding:0;min-height:28px;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--mut)}
+td small,th small{display:block;color:var(--mut);font-weight:400;font-size:13px}
+td a,.quelle a{color:inherit}
+td svg{width:90px;height:26px;display:block;margin-left:auto;fill:none;stroke:var(--mut);stroke-width:2.5;overflow:visible}
+.auf{color:var(--gut)}.ab{color:var(--akzent)}
+:root{--gut:light-dark(#0b7a3e,#4cc98a);--balken:light-dark(#aab0b7,#565c64)}
+@supports not (color:light-dark(#fff,#000)){:root{--gut:#0b7a3e;--balken:#aab0b7}@media(prefers-color-scheme:dark){:root{--gut:#4cc98a;--balken:#565c64}}}
+.balken{list-style:none;margin:14px 0 12px;padding:0;max-width:820px;font-size:15px;font-variant-numeric:tabular-nums}
+.balken li{display:grid;grid-template-columns:clamp(112px,26vw,160px) minmax(0,1fr) 62px;gap:10px;align-items:center;min-height:27px}
+.balken i{display:block;height:14px;background:var(--balken);border-radius:0 4px 4px 0;position:relative}
+.balken i.minus{border-radius:4px 0 0 4px}
+.balken b{font-weight:inherit;text-align:right}
+.balken .de{font-weight:750}.balken .de i{background:var(--akzent)}
+.balken .eu{font-weight:600}.balken .eu i{background:var(--ink)}
+.quelle{color:var(--mut);font-size:14px;margin:0;max-width:75ch}
+</style>
+</head>
+<body>
+<header><h1>Politik-Feed</h1><p id="stand" role="status">Folgen werden geladen …</p><div id="knoepfe"><button id="fenster" type="button" hidden>Als App installieren</button><button id="voll" type="button" hidden>Vollbild</button></div></header>
+<nav aria-label="Rubriken"><div id="tabs"><a href="#top">Top-Themen</a><a href="#videos">Videos</a><a href="#news">Alle News</a></div></nav>
+<main>
+<section id="top" aria-label="Top-Themen">
+<form id="pinform"><fieldset id="pin" disabled><input id="pinwort" maxlength="40" placeholder="Eigenes Thema, z. B. Rente" aria-label="Eigenes Thema anpinnen"><button>Anpinnen</button></fieldset></form>
+<p class="hinweis">Worüber die meisten Quellen in den letzten 24 Stunden berichten. Angepinnte Themen stehen oben.</p>
+<div id="themen"></div></section>
+<section id="videos" aria-label="Sendungen" hidden></section>
+<section id="feed" aria-label="Nachrichten" hidden>
+<div id="unter" class="chips" role="group" aria-label="Themen"></div>
+<div id="tafel" hidden></div>
+<div id="eng" hidden><select id="aspekt" aria-label="Schwerpunkt"></select><select id="marke" aria-label="Hersteller"></select></div>
+<div id="leiste"><input id="suche" type="search" placeholder="Überschrift und Anriss durchsuchen" aria-label="Suche">
+<select id="zeitraum" aria-label="Zeitraum"><option value="336">14 Tage</option><option value="72">3 Tage</option><option value="24">24 Stunden</option><option value="6">6 Stunden</option></select>
+<select id="sortierung" aria-label="Sortierung"><option value="fokus">Schwerpunkte</option><option value="neu">Neueste zuerst</option></select></div>
+<div id="quellen" role="group" aria-label="Quellen"></div>
+<details id="fokus"><summary>Schwerpunkte und Gelesenes</summary><fieldset id="felder" disabled></fieldset></details>
+<p id="zahl" role="status"></p>
+<div id="liste"></div><button id="mehr" hidden>Mehr anzeigen</button>
+</section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const link = u => /^https:\/\/(www\.)?(ardmediathek|zdf|phoenix|3sat|n-tv|welt)\.de\//.test(u) ? esc(u) : '#';
+const bild = b => /^bilder\/[0-9a-f]{12}\.jpg$/.test(b) ? b : '';
+const fmt = o => new Intl.DateTimeFormat('de-DE', {timeZone: 'Europe/Berlin', ...o});
+const tag = fmt({weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}), uhr = fmt({hour: '2-digit', minute: '2-digit'});
+const zone = d => fmt({timeZoneName: 'short'}).formatToParts(d).find(p => p.type === 'timeZoneName').value;
+const zeit = f => {
+  const d = new Date(f.zeit);
+  if (f.zeit_art === 'nur_datum') return tag.format(d);
+  return `${f.zeit_art === 'online' ? 'Online ab ' : ''}${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`;
+};
+const ziel = 'target="_blank" rel="noopener"';
+
+// Eine Zeile je Sendung, neueste Folge links
+const karte = f => `<li><article><a href="${link(f.url)}" ${ziel}><div class="bild">${bild(f.bild) ? `<img src="${bild(f.bild)}" alt="" loading="lazy">` : `<div class="ohne">${esc(f.name)}</div>`}
+  ${Date.now() - new Date(f.zeit) < 864e5 ? '<span class="neu">Neu</span>' : ''}<span class="dauer">${+f.minuten} min</span></div>
+  <div class="text"><h3>${esc(f.titel)}</h3>${f.thema ? `<p class="thema">${esc(f.thema)}</p>` : ''}<p class="zeit">${esc(zeit(f))}</p></div></a></article></li>`;
+const zeile = (s, folgen) => `<section class="reihe" aria-label="${esc(s.name)}"><div class="kopf"><h2>${esc(s.name)}</h2><span>${esc(s.zusatz || (s.nachrichten ? '' : s.sender))}</span>
+  ${folgen.length ? '<button type="button" class="pfeil" aria-label="Zurück" disabled></button><button type="button" class="pfeil vor" aria-label="Weiter"></button>' : ''}</div>
+  ${folgen.length ? `<ul class="band">${folgen.map(karte).join('')}</ul>` : `<p class="leer">${esc(s.grund || 'Keine Folge gefunden')}</p>`}</section>`;
+const pfeile = b => { const [zur, vor] = b.parentNode.querySelectorAll('.pfeil'); zur.disabled = b.scrollLeft < 8; vor.disabled = b.scrollLeft + b.clientWidth > b.scrollWidth - 8; };
+const pfeileAlle = () => document.querySelectorAll('.band').forEach(pfeile);
+$('videos').addEventListener('click', e => {
+  const k = e.target.closest('.pfeil'); if (!k) return;
+  const b = k.closest('.reihe').querySelector('.band');
+  b.scrollBy({left: (k.classList.contains('vor') ? 1 : -1) * b.clientWidth * .8, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
+});
+$('videos').addEventListener('scroll', e => { if (e.target.matches?.('.band')) pfeile(e.target); }, true);
+addEventListener('resize', pfeileAlle);
+
+const hol = async n => { const r = await fetch(n, {cache: 'no-cache'}); if (!r.ok) throw Error(n + ' ' + r.status); return r.json(); };
+
+// ---------- News ----------
+const HOCH = 6 * 36e5, SEITE = 30;               // ein Schwerpunkt zählt wie 6 Stunden neuer
+let zahlen = {}, kennzahl = '', sorten = {};
+const LEER = {quellen: {}, rubriken: {}, hoch: '', aus: '', ausblenden: false, themen: []};
+let news = [], themen = [], info = {quellen: [], rubriken: [], bereiche: {}, aspekte: {}, marken: []}, fokus = {...LEER}, gelesen = new Set(), db = null, zeigen = SEITE;
+const wahl = {suche: '', zeitraum: '72', frist: '336', sortierung: 'fokus', quellen: [], thema: {}, aspekt: '', marke: ''};
+const kurz = r => r.toLowerCase().replace(/[^a-z0-9]/g, '');
+const newsLink = u => /^https:\/\/([a-z0-9-]+\.)*(tagesschau\.de|sportschau\.de|zdfheute\.de|wdr\.de|t-online\.de|bild\.de|heise\.de|golem\.de|t3n\.de|bigdata-insider\.de|electrive\.net|vogel\.de|pv-magazine\.de|solarserver\.de|energiezukunft\.eu|industrie\.de|egovernment\.de|klimareporter\.de|deutsche-handwerks-zeitung\.de|handwerk\.com|impulse\.de|marktundmittelstand\.de|deutsche-startups\.de|foerdermittel-wissenswert\.de)\//.test(u) ? esc(u) : '#';
+const worte = s => String(s || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+const ansicht = () => location.hash.slice(1) || 'top';
+
+// Pakete mit Vorschaubildern erst laden, wenn eine Kachel in die Nähe des Bildschirms kommt
+const pakete = {};
+const paket = n => pakete[n] ??= hol(`news-bilder/paket-${String(n).padStart(2, '0')}.json`).catch(e => { delete pakete[n]; throw e; });
+const seher = new IntersectionObserver(es => es.forEach(async e => {
+  if (!e.isIntersecting) return;
+  seher.unobserve(e.target);
+  try {
+    
+    e.target.src = `news-bilder/${e.target.dataset.bild}.jpg`;
+  } catch (x) { console.error(x); }
+}), {rootMargin: '600px'});
+
+const rubrikJetzt = () => info.rubriken.find(r => kurz(r) === ansicht());
+const auswahl = () => {
+  const rubrik = rubrikJetzt(), bereich = info.bereiche[rubrik], thema = bereich && wahl.thema[rubrik], jetzt = Date.now();
+  const suche = wahl.suche.toLowerCase().split(/\s+/).filter(Boolean), hoch = worte(fokus.hoch), aus = worte(fokus.aus);
+  const erg = [];
+  for (const m of news) {
+    if (rubrik ? !m.rubriken.includes(rubrik) : m.rubriken.every(r => fokus.rubriken[r] === 'aus')) continue;
+    if (thema && !m.themen?.includes(thema)) continue;
+    if (thema && info.aspekte[thema] && wahl.aspekt && !m.aspekte?.includes(wahl.aspekt)) continue;
+    if (thema === 'autos' && wahl.marke && !m.marken?.includes(wahl.marke)) continue;
+    if (jetzt - m.t > (bereich ? wahl.frist : wahl.zeitraum) * 36e5) continue;
+    const alle = [m, ...m.weitere].filter(a => wahl.quellen.length ? wahl.quellen.includes(a.quelle) : fokus.quellen[a.quelle] !== 'aus');
+    if (!alle.length) continue;
+    const text = [m.titel, m.anriss, ...m.weitere.map(w => w.titel)].join(' ').toLowerCase();
+    if (!suche.every(w => text.includes(w)) || aus.some(w => text.includes(w))) continue;
+    if (fokus.ausblenden && [m, ...m.weitere].some(a => gelesen.has(a.id))) continue;
+    const plus = alle.some(a => fokus.quellen[a.quelle] === 'hoch') + m.rubriken.some(r => fokus.rubriken[r] === 'hoch') + hoch.some(w => text.includes(w));
+    erg.push({m, alle, marke: bereich ? bereich.filter(b => m.themen?.includes(b.id)).map(b => b.name).join(', ') : undefined, rang: m.t + (wahl.sortierung === 'fokus' ? plus * HOCH : 0)});
+  }
+  return erg.sort((a, b) => b.rang - a.rang);
+};
+
+const melde = s => document.querySelectorAll('.hinweis').forEach(h => { h.textContent = s; });
+const newsKachel = ({m, alle, marke, knopf = ''}) => {
+  const [k, ...rest] = alle, weg = [m, ...m.weitere].some(a => gelesen.has(a.id));
+  return `<article data-id="${esc(m.id)}" class="${weg ? 'gelesen' : ''}"><a href="${newsLink(k.url)}" ${ziel}>${m.paket ? `<div class="bild"><img alt="" data-paket="${+m.paket}" data-bild="${esc(m.id)}"></div>` : ''}
+    <div class="text"><p class="name"><b>${esc(k.quelle)}</b><span>${esc(marke ?? m.rubriken.join(', '))}</span></p><h2>${esc(k.titel)}</h2>${m.anriss ? `<p class="thema">${esc(m.anriss)}</p>` : ''}</div></a>
+    ${rest.length ? `<ul class="auch">${rest.map(w => `<li><a href="${newsLink(w.url)}" ${ziel}><b>${esc(w.quelle)}:</b> <span>${esc(w.titel)}</span></a></li>`).join('')}</ul>` : ''}
+    ${knopf}<div class="fuss"><span>${esc(zeit(m))}</span><button type="button" data-gelesen>${weg ? 'Ungelesen' : 'Gelesen'}</button></div></article>`;
+};
+
+// Top-Themen: angepinnte Stichwörter zuerst, dann die automatisch gebildeten Themen
+const zeichneThemen = () => {
+  const aus = worte(fokus.aus), sichtbar = a => fokus.quellen[a.quelle] !== 'aus', je = new Map(news.map(m => [m.id, m]));
+  const text = m => [m.titel, m.anriss, ...m.weitere.map(w => w.titel)].join(' ').toLowerCase();
+  const mehr = w => `<div class="fuss"><button type="button" data-suche="${esc(w)}">Mehr dazu</button></div>`;
+  const pins = fokus.themen.map(p => {
+    const m = news.filter(m => text(m).includes(p.toLowerCase()) && !aus.some(w => text(m).includes(w)) && [m, ...m.weitere].some(sichtbar)), da = new Set(), alle = [];
+    for (const a of m.flatMap(x => [x, ...x.weitere]).filter(sichtbar)) if (!da.has(a.quelle) && alle.length < 6) { da.add(a.quelle); alle.push(a); }
+    const weg = `<div class="fuss"><button type="button" data-suche="${esc(p)}"${m.length ? '' : ' hidden'}>Mehr dazu</button><button type="button" data-los="${esc(p)}">Lösen</button></div>`;
+    return m.length ? newsKachel({m: m[0], alle, marke: `Angepinnt: ${p}`, knopf: weg})
+      : `<article><div class="text"><p class="name"><b>Angepinnt: ${esc(p)}</b></p><p class="thema">Zurzeit keine Meldung.</p></div>${weg}</article>`;
+  });
+  const top = themen.map(t => {
+    const m = je.get(t.kopf); if (!m || aus.some(w => text(m).includes(w))) return '';
+    const alle = [m, ...t.weitere].filter(sichtbar);
+    return alle.length ? newsKachel({m, alle, marke: `${t.quellen} Quellen, ${t.zahl} Meldungen`, knopf: mehr(t.wort)}) : '';
+  });
+  $('themen').innerHTML = [...pins, ...top].join('') || '<p class="leer">Zurzeit berichten keine drei Quellen über dasselbe Thema.</p>';
+  $('themen').querySelectorAll('img').forEach(i => seher.observe(i));
+};
+
+// ---------- Kennzahlen: Vergleichstabellen und Balken ----------
+const dez = (x, n = 1) => x == null ? '–' : x.toLocaleString('de-DE', {minimumFractionDigits: n, maximumFractionDigits: n}).replace('-', '−');
+const web = (u, s) => /^https:\/\//.test(u || '') ? `<a href="${esc(u)}" ${ziel}>${s}</a>` : s;
+const wann = b => { const d = new Date(b.abruf); return `Abgerufen ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}.`; };
+// spalten: [Schlüssel, Name, Anzeige]; ein Klick auf den Spaltenkopf sortiert
+const tabelle = (id, zeilen, spalten) => {
+  const [k, ab] = sorten[id] || [spalten[1][0], true];
+  const wert = z => z[k] ?? null;
+  const reihe = [...zeilen].sort((a, b) => wert(a) === null ? 1 : wert(b) === null ? -1 : (typeof wert(a) === 'string' ? wert(a).localeCompare(wert(b), 'de') : wert(a) - wert(b)) * (ab ? -1 : 1));
+  return `<div class="rahmen"><table><thead><tr>${spalten.map(([s, n]) => n === '30 Tage' ? `<th scope="col">${n}</th>` : `<th scope="col"${s === k ? ` aria-sort="${ab ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sorte="${id}" data-spalte="${s}">${n}</button></th>`).join('')}</tr></thead>
+    <tbody>${reihe.map(z => `<tr>${spalten.map(([, , f], i) => i ? `<td>${f(z)}</td>` : `<th scope="row">${f(z)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+};
+const firmen = (id, liste, w) => tabelle(id, liste, [
+  ['name', 'Unternehmen', z => id === 'autos' && info.marken.includes(z.marke) ? `<button type="button" data-marke="${esc(z.marke)}">${esc(z.name)}</button>` : esc(z.name)],
+  ['wert', `Börsenwert<br>Mrd. ${w}`, z => dez(z.wert)],
+  ['tag', 'Letzter Tag', z => z.tag == null ? '–' : Math.abs(z.tag) < .05 ? '0,0 %' : `<span class="${z.tag < 0 ? 'ab' : 'auf'}">${z.tag > 0 ? '+' : ''}${dez(z.tag)} %</span>`],
+  ['linie', '30 Tage', z => /^[ML0-9., -]+$/.test(z.linie || '') ? `<svg viewBox="0 0 156 44" preserveAspectRatio="none" role="img" aria-label="Kursverlauf 30 Tage"><path vector-effect="non-scaling-stroke" d="${z.linie}"/></svg>` : '–'],
+  ['umsatz', `Umsatz<br>Mrd. ${w}`, z => dez(z.umsatz)], ['gewinn', `Gewinn (EBIT)<br>Mrd. ${w}`, z => dez(z.gewinn)]]);
+const cmc = 'Umsatz und Gewinn vor Zinsen und Steuern (EBIT) der letzten 12 Monate. Quelle: <a href="https://companiesmarketcap.com/" target="_blank" rel="noopener">CompaniesMarketCap</a>.';
+const inEuro = b => `In Euro umgerechnet zum Kurs vom ${esc(b.kurstag)} (1 € = ${dez(b.kurs, 3)} $, Eurostat).`;
+const TAFELN = {
+  modelle: () => { const b = zahlen.modelle; return b && `<h2>Große KI-Modelle im Vergleich</h2><p class="quelle">Je Anbieter die zwei stärksten Modelle der letzten 12 Monate. Ein Klick auf den Spaltenkopf sortiert.</p>
+    ${tabelle('modelle', b.modelle, [['name', 'Modell', z => `${esc(z.name)}<small>${esc(z.anbieter)}, ${esc(z.datum)}</small>`],
+      ['eci', 'Leistung<br>(ECI)', z => `${dez(z.eci, 0)}<small>${z.von}–${z.bis}</small>`], ['arena', 'Nutzerurteil<br>(Arena)', z => dez(z.arena, 0)],
+      ['ein', 'Eingabe<br>$ je Mio. Tokens', z => dez(z.ein, 2)], ['aus', 'Ausgabe<br>$ je Mio. Tokens', z => dez(z.aus, 2)],
+      ['kontext', 'Kontext<br>Tokens', z => z.kontext ? dez(z.kontext / 1000, 0) + ' Tsd.' : '–'], ['zugang', 'Gewichte', z => z.offen ? 'offen' : z.zugang === 'Unknown' ? 'unbekannt' : z.zugang === 'Limited access' ? 'geschlossen<small>eingeschränkter Zugang</small>' : 'geschlossen']])}
+    <p class="quelle">ECI fasst viele Leistungstests zusammen, darunter steht die Unsicherheitsspanne: Überlappen sich zwei Spannen, ist der Unterschied nicht gesichert. Arena beruht auf Blindvergleichen durch Nutzer (Stand ${esc(b.arena_stand)}). „–“ heißt: dort nicht geführt.
+    Quellen: <a href="https://epoch.ai/benchmarks" ${ziel}>Epoch AI</a> (CC BY 4.0), <a href="https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset" ${ziel}>Arena</a>, <a href="https://openrouter.ai/models" ${ziel}>OpenRouter</a> für Preise. ${wann(b)}</p>`; },
+  kifirmen: () => { const b = zahlen.firmen, p = zahlen.privat; return (b ? `<h2>Börsennotierte Unternehmen</h2>${firmen('ki', b.ki, '$')}<p class="quelle">${cmc} Für Anthropic steht der Umsatz unten, weil er dort veraltet ist. ${wann(b)}</p>` : '')
+    + (p ? `<h2>KI-Entwickler: Bewertung und Umsatz</h2>${tabelle('privat', p.firmen, [['name', 'Unternehmen', z => esc(z.name)], ['wert', 'Letzte Bewertung<br>Mrd. $', z => `${web(z.wert_url, dez(z.wert))}<small>${esc(z.wert_am)}</small>`],
+      ['umsatz', 'Umsatz, aufs Jahr<br>hochgerechnet, Mrd. $', z => z.umsatz == null ? '–' : `${web(z.umsatz_url, dez(z.umsatz))}<small>${esc(z.umsatz_am)}${z.sicher ? '' : ', unsicher'}</small>`]])}
+    <p class="quelle">Bewertung der letzten abgeschlossenen Finanzierungsrunde oder beim Börsengang, nicht der heutige Börsenwert. Die Zahlen führen zur jeweiligen Meldung, manche liegt hinter einer Bezahlschranke. Quelle: <a href="https://epoch.ai/data/ai-companies" ${ziel}>Epoch AI</a> (CC BY 4.0). ${wann(p)}</p>` : ''); },
+  autos: () => { const b = zahlen.firmen; return b && `<h2>Autobauer im Vergleich</h2><p class="quelle">Ein unterstrichener Name zeigt nur die Meldungen zu diesem Hersteller.</p>${firmen('autos', b.autos, '€')}<p class="quelle">${cmc} ${inEuro(b)} ${wann(b)}</p>`; },
+  maschinen: () => { const b = zahlen.firmen; return b && `<h2>Deutsche Maschinen- und Anlagenbauer an der Börse</h2>${firmen('maschinen', b.maschinen, '€')}<p class="quelle">Tagesänderung und Verlauf gibt es nur für die 100 größten deutschen Börsenunternehmen. ${cmc} ${inEuro(b)} ${wann(b)}</p>`; },
+  traeger: () => { const b = zahlen.strommix; return b && `<h2>Strommix ${esc(b.zeit)}</h2><p class="quelle">Anteil an der Stromerzeugung in Deutschland. Erneuerbare: ${dez(b.erneuerbar.de, 0)} %, im EU-Durchschnitt ${dez(b.erneuerbar.eu, 0)} %.</p>
+    ${tabelle('mix', b.traeger, [['name', 'Energieträger', z => `${esc(z.name)}<small>${z.erneuerbar ? 'erneuerbar' : z.name === 'Kernkraft' ? 'Kernenergie' : 'fossil'}</small>`], ['de', 'Deutschland', z => dez(z.de) + ' %'], ['eu', 'EU', z => dez(z.eu) + ' %']])}
+    <p class="quelle">Neuester Monat, für den Deutschland und die EU vorliegen. Kleine übrige Energieträger fehlen. Quelle: <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem/default/table" ${ziel}>Eurostat</a>. ${wann(b)}</p>`; }
+};
+const europa = thema => {
+  const b = zahlen.europa; if (!b) return '';
+  const gruppe = info.bereiche['Europa-Vergleich'].find(x => x.id === thema)?.name, reihen = b.reihen.filter(r => !gruppe || r.gruppe === gruppe);
+  const r = reihen.find(x => x.id === kennzahl) || reihen[0]; if (!r) return '';
+  const oben = Math.max(...r.werte.map(w => w.wert), 0), unten = Math.min(...r.werte.map(w => w.wert), 0), breit = oben - unten || 1, platz = r.werte.filter(w => w.land !== 'EU-Durchschnitt');
+  const de = platz.findIndex(w => w.land === 'Deutschland') + 1;
+  return `<div class="chips klein" role="group" aria-label="Kennzahl">${reihen.map(x => `<button type="button" data-kennzahl="${x.id}" aria-pressed="${x === r}">${esc(x.name)}</button>`).join('')}</div>
+    <h2>${esc(r.name)}, ${esc(r.einheit)}</h2><p class="quelle">${esc(r.erklaerung)} Stand: ${esc(r.zeit)}.${de ? ` Deutschland: Platz ${de} von ${platz.length}, vom höchsten Wert aus gezählt.` : ''}</p>
+    <ul class="balken">${r.werte.map(w => `<li class="${w.land === 'Deutschland' ? 'de' : w.land === 'EU-Durchschnitt' ? 'eu' : ''}" title="${esc(w.land)}: ${dez(w.wert, r.stellen)} ${esc(r.einheit)}${w.zeit ? ', ' + esc(w.zeit) : ''}"><span>${esc(w.land)}${w.zeit ? '*' : ''}</span>
+      <i class="${w.wert < 0 ? 'minus' : ''}" style="width:${(Math.abs(w.wert) / breit * 100).toFixed(1)}%;margin-left:${((Math.min(w.wert, 0) - unten) / breit * 100).toFixed(1)}%"></i><b>${dez(w.wert, r.stellen)}</b></li>`).join('')}</ul>
+    <p class="quelle">${r.werte.some(w => w.zeit) ? `* älterer Stand: ${r.werte.filter(w => w.zeit).map(w => `${esc(w.land)} ${esc(w.zeit)}`).join(', ')}. ` : ''}Quelle: <a href="https://ec.europa.eu/eurostat/databrowser/view/${esc(r.tabelle)}/default/table" ${ziel}>Eurostat</a>. ${wann(b)}</p>`;
+};
+const zeichneTafel = () => {
+  const rubrik = rubrikJetzt(), thema = wahl.thema[rubrik], alt = $('tafel').querySelector('.rahmen')?.scrollLeft;
+  const h = !info.bereiche[rubrik] ? '' : rubrik === 'Europa-Vergleich' ? europa(thema) : (TAFELN[thema]?.() || '');
+  $('tafel').innerHTML = h; $('tafel').hidden = !h;
+  if (alt) $('tafel').querySelector('.rahmen')?.scrollTo(alt, 0);
+};
+const zeichneKopf = () => {
+  const rubrik = rubrikJetzt(), bereich = info.bereiche[rubrik], thema = bereich && wahl.thema[rubrik], aspekte = info.aspekte[thema];
+  $('unter').hidden = !bereich;
+  $('unter').innerHTML = bereich ? [{id: '', name: 'Alle'}, ...bereich].map(b => `<button type="button" data-thema="${b.id}" aria-pressed="${(thema || '') === b.id}">${esc(b.name)}</button>`).join('') : '';
+  if (!aspekte?.some(a => a.id === wahl.aspekt)) wahl.aspekt = '';
+  if (thema !== 'autos') wahl.marke = '';
+  const wahlfeld = (id, alle, liste, da) => { $(id).hidden = !liste; if (liste) { $(id).innerHTML = `<option value="">${alle}</option>` + liste.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); $(id).value = da; } };
+  $('eng').hidden = !aspekte;
+  wahlfeld('aspekt', 'Alle Schwerpunkte', aspekte, wahl.aspekt);
+  wahlfeld('marke', 'Alle Hersteller', thema === 'autos' && info.marken.map(m => ({id: m, name: m})), wahl.marke);
+  $('zeitraum').options[0].hidden = $('zeitraum').options[0].disabled = !bereich;
+  $('zeitraum').value = bereich ? wahl.frist : wahl.zeitraum;
+  const da = new Set(news.filter(m => !rubrik || m.rubriken.includes(rubrik)).flatMap(m => [m, ...m.weitere].map(a => a.quelle)));
+  wahl.quellen = wahl.quellen.filter(q => da.has(q));
+  $('quellen').innerHTML = info.quellen.filter(q => da.has(q.name)).map(q => `<button type="button" data-q="${esc(q.name)}" aria-pressed="${wahl.quellen.includes(q.name)}">${esc(q.name)}</button>`).join('');
+  zeichneTafel();
+};
+
+const zeichne = () => {
+  const tab = ansicht(), video = tab === 'videos', top = tab === 'top';
+  $('videos').hidden = !video; $('top').hidden = !top; $('feed').hidden = video || top;
+  document.querySelectorAll('#tabs a').forEach(a => { const an = a.hash === '#' + tab; an ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); if (an) a.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
+  if (video) return pfeileAlle();
+  if (top) return zeichneThemen();
+  const erg = auswahl();
+  $('zahl').textContent = erg.length ? `${erg.length} ${erg.length === 1 ? 'Meldung' : 'Meldungen'}` : 'Keine Meldung passt zu Suche und Filtern.';
+  $('liste').innerHTML = erg.slice(0, zeigen).map(newsKachel).join('');
+  $('liste').querySelectorAll('img').forEach(i => seher.observe(i));
+  $('mehr').hidden = erg.length <= zeigen;
+};
+const neu = () => { zeigen = SEITE; zeichne(); };
+const wechsel = () => { zeichneKopf(); neu(); };
+
+// Einstellungen und Gelesenes: Datenbank der Seite, gilt auf allen Geräten
+let kette = Promise.resolve();
+const schreibe = f => kette = kette.then(f).catch(e => { console.error(e); melde('Nicht gespeichert. Die Änderung gilt nur, bis die Seite neu lädt.'); });
+const setze = (id, an) => {
+  an ? gelesen.add(id) : gelesen.delete(id);
+  document.querySelectorAll('article[data-id]').forEach(el => { if (el.dataset.id === id) { el.classList.toggle('gelesen', an); el.querySelector('[data-gelesen]').textContent = an ? 'Ungelesen' : 'Gelesen'; } });
+  if (db) schreibe(() => an ? db.doc('gelesen/' + id).set({am: new Date().toISOString()}) : db.doc('gelesen/' + id).delete());
+};
+const felder = () => {
+  const feld = (art, n) => `<label>${esc(n)}<select id="f-${art}-${kurz(n)}" data-art="${art}" data-name="${esc(n)}">${[['', 'Normal'], ['hoch', 'Höher'], ['aus', 'Ausblenden']].map(([v, l]) => `<option value="${v}"${(fokus[art][n] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  $('felder').innerHTML = `<p class="hinweis">„Höher“ zählt wie 6 Stunden neuer. Bei Stichwörtern mehrere mit Komma trennen.</p>
+    ${info.quellen.map(q => feld('quellen', q.name)).join('')}${info.rubriken.map(r => feld('rubriken', r)).join('')}
+    <label class="breit">Stichwörter höher<input id="f-hoch" value="${esc(fokus.hoch)}"></label><label class="breit">Stichwörter ausblenden<input id="f-aus" value="${esc(fokus.aus)}"></label>
+    <label class="breit" style="flex-direction:row;justify-content:start"><input id="f-gelesen" type="checkbox" style="min-height:24px;width:24px"${fokus.ausblenden ? ' checked' : ''}>Gelesenes ausblenden</label>`;
+};
+const speichern = () => {
+  const neuF = {quellen: {}, rubriken: {}, hoch: $('f-hoch').value.slice(0, 500), aus: $('f-aus').value.slice(0, 500), ausblenden: $('f-gelesen').checked, themen: fokus.themen};
+  $('felder').querySelectorAll('select').forEach(s => { if (s.value) neuF[s.dataset.art][s.dataset.name] = s.value; });
+  fokus = neuF; neu();
+  if (db) schreibe(() => db.doc('einstellungen/feed').set(neuF));
+};
+const pinne = liste => {
+  fokus = {...fokus, themen: liste.slice(0, 20)}; zeichne();
+  if (db) schreibe(() => db.doc('einstellungen/feed').set(fokus));
+};
+const frei = () => { $('felder').disabled = false; $('pin').disabled = false; };
+const verbinden = async () => {
+  try { db = await window.claude?.use?.('db') ?? null; } catch (e) { console.error(e); }
+  if (!db) { frei(); melde('Keine Datenbank erreichbar. Einstellungen gelten nur, bis die Seite neu lädt.'); return; }
+  const uhrwerk = setTimeout(() => { melde('Gespeicherte Einstellungen sind gerade nicht erreichbar.'); }, 1e4);
+  const fehler = e => { console.error(e); clearTimeout(uhrwerk); melde('Gespeicherte Einstellungen konnten nicht geladen werden.'); };
+  let geputzt = false;
+  db.doc('einstellungen/feed').onSnapshot(s => {
+    if (s.metadata.hasPendingWrites) return;
+    const d = s.exists ? s.data() : {}, vorher = JSON.stringify(fokus);
+    fokus = {...LEER, ...d, quellen: {...d.quellen}, rubriken: {...d.rubriken}, themen: Array.isArray(d.themen) ? d.themen.map(String) : []};
+    if (!s.metadata.fromCache) { clearTimeout(uhrwerk); frei(); }
+    if (vorher !== JSON.stringify(fokus)) { if (!$('felder').contains(document.activeElement)) felder(); zeichne(); }
+  }, fehler);
+  db.collection('gelesen').orderBy('am', 'desc').limit(1000).onSnapshot(s => {
+    if (s.metadata.hasPendingWrites) return;
+    const vorher = [...gelesen].sort().join();
+    gelesen = new Set(s.docs.map(d => d.id));
+    if (vorher !== [...gelesen].sort().join()) zeichne();
+    if (!s.metadata.fromCache && !geputzt) {      // Einträge älter als 7 Tage entfernen, die Meldungen sind längst weg
+      geputzt = true;
+      const alt = new Date(Date.now() - 7 * 864e5).toISOString();
+      s.docs.filter(d => String(d.data().am) < alt).slice(-20).forEach(d => schreibe(() => db.doc('gelesen/' + d.id).delete()));
+    }
+  }, fehler);
+};
+
+const filterZeigen = () => {
+  $('suche').value = wahl.suche; $('sortierung').value = wahl.sortierung;
+  zeichneKopf();
+};
+let warte;
+$('suche').addEventListener('input', e => { wahl.suche = e.target.value; clearTimeout(warte); warte = setTimeout(neu, 150); });
+for (const id of ['zeitraum', 'sortierung', 'aspekt', 'marke']) $(id).addEventListener('change', e => { wahl[id === 'zeitraum' && info.bereiche[rubrikJetzt()] ? 'frist' : id] = e.target.value; neu(); });
+$('unter').addEventListener('click', e => {
+  const th = e.target.dataset.thema; if (th === undefined) return;
+  wahl.thema = {...wahl.thema, [rubrikJetzt()]: th}; kennzahl = ''; wechsel();
+  $('unter').querySelector('[aria-pressed=true]').focus({preventScroll: true});
+});
+$('tafel').addEventListener('click', e => {
+  const k = e.target.closest('button'); if (!k) return;
+  const {kennzahl: z, sorte, spalte, marke} = k.dataset;
+  if (z) { kennzahl = z; zeichneTafel(); $('tafel').querySelector(`[data-kennzahl="${z}"]`).focus({preventScroll: true}); }
+  if (sorte) { const [s, ab] = sorten[sorte] || []; sorten[sorte] = [spalte, s === spalte ? !ab : spalte !== 'name']; zeichneTafel(); $('tafel').querySelector(`[data-sorte="${sorte}"][data-spalte="${spalte}"]`).focus({preventScroll: true}); }
+  if (marke) { wahl.marke = marke; $('marke').value = marke; neu(); $('eng').scrollIntoView({block: 'start'}); }
+});
+$('quellen').addEventListener('click', e => {
+  const q = e.target.dataset.q; if (!q) return;
+  wahl.quellen = wahl.quellen.includes(q) ? wahl.quellen.filter(x => x !== q) : [...wahl.quellen, q];
+  e.target.setAttribute('aria-pressed', wahl.quellen.includes(q)); neu();
+});
+$('felder').addEventListener('change', speichern);
+$('mehr').addEventListener('click', () => { zeigen += SEITE; zeichne(); });
+const klick = e => {
+  const el = e.target.closest('article'); if (!el) return;
+  if (e.target.closest('[data-gelesen]')) setze(el.dataset.id, !el.classList.contains('gelesen'));
+  else if (e.target.closest('a')) setze(el.dataset.id, true);
+};
+for (const id of ['liste', 'themen']) {
+  $(id).addEventListener('click', klick);
+  $(id).addEventListener('auxclick', e => { if (e.button === 1) klick(e); });
+}
+$('themen').addEventListener('click', e => {
+  const {suche, los} = e.target.dataset;
+  if (los) pinne(fokus.themen.filter(x => x !== los));
+  if (suche) { wahl.suche = suche; filterZeigen(); location.hash = '#news'; }
+});
+$('pinform').addEventListener('submit', e => {
+  e.preventDefault();
+  const w = $('pinwort').value.trim(); if (!w) return;
+  $('pinwort').value = '';
+  if (!fokus.themen.some(x => x.toLowerCase() === w.toLowerCase())) pinne([w, ...fokus.themen]);
+});
+addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news') zeichneKopf(); neu(); scrollTo(0, 0); });
+
+// ---------- Start ----------
+const start = vorher => {
+  Object.assign(wahl, vorher?.wahl);
+  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; })]).then(([st, daten, nw, th, za]) => {
+    const d = new Date(st.stand);
+    $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`;
+    const reihe = st.reihen.map(s => [s, daten.filter(f => f.reihe === s.id)]);
+    reihe.sort((a, b) => b[0].nachrichten - a[0].nachrichten || (a[0].nachrichten ? 0 : (b[1][0] ? +new Date(b[1][0].zeit) : 0) - (a[1][0] ? +new Date(a[1][0].zeit) : 0)));
+    $('videos').innerHTML = reihe.map(r => zeile(...r)).join('');
+    info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
+    $('tabs').insertAdjacentHTML('beforeend', info.rubriken.map(r => `<a href="#${kurz(r)}">${esc(r)}</a>`).join(''));
+    filterZeigen(); felder(); zeichne(); verbinden();
+  }).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
+};
+// ---------- Eigenes Fenster (Claude-Desktop-App) ----------
+const symbol = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#c4122f'; x.beginPath(); x.roundRect(0, 0, 256, 256, 56); x.fill();
+  x.fillStyle = '#fff'; x.fillRect(56, 60, 144, 34); x.fillRect(56, 116, 64, 80);
+  for (const y of [116, 147, 178]) x.fillRect(138, y, 62, 18);
+  return c.toDataURL('image/png');
+};
+$('voll').hidden = !document.fullscreenEnabled;
+$('voll').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(e => { console.warn(e); $('voll').hidden = true; });
+document.addEventListener('fullscreenchange', () => { $('voll').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'; });
+const eigenesFenster = async () => {
+  const desktop = await window.claude?.use?.('desktop');
+  if (!desktop) return;
+  if (desktop.window) { // läuft schon als App: Fenster auf Bildschirmgröße
+    desktop.app.dock.setIcon(symbol()).catch(console.error);
+    const gross = () => desktop.window.place({anchor: 'top_left', margin: 0, width: screen.availWidth, height: screen.availHeight});
+    gross().catch(() => document.addEventListener('visibilitychange', () => { if (!document.hidden) gross().catch(console.error); }, {once: true}));
+  }
+  const knopf = $('fenster');
+  const zeige = z => {
+    if (z === 'opened' || z === 'cancelled') return;
+    const da = z === 'installed' && desktop.install.open;
+    knopf.hidden = !!desktop.window && z !== 'available' || !(da || z === 'available');
+    knopf.textContent = da ? 'In eigenem Fenster öffnen' : 'Als App installieren';
+    knopf.onclick = () => desktop.install[da ? 'open' : 'request']().then(zeige, console.error);
+  };
+  zeige(await desktop.install?.state());
+};
+eigenesFenster().catch(console.error);
+window.claude?.hot?.snapshot?.(() => ({wahl}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}
+</script>
+<script>
+{
+  // Installieren: Android und Chrome/Edge am PC bieten es über dieses Ereignis an, iPhone und iPad nur im Teilen-Menü
+  const knopf = document.getElementById('fenster');
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); knopf.textContent = 'Als App installieren'; knopf.hidden = false;
+    knopf.onclick = async () => { knopf.hidden = true; await e.prompt(); };
+  });
+  addEventListener('appinstalled', () => { knopf.hidden = true; });
+  // Aus dem Hintergrund zurück: neuen Stand laden, wenn es einen gibt
+  let geladen = Date.now(), stand = null;
+  const hole = () => fetch('stand.json').then(r => r.ok ? r.json() : null).then(s => s?.stand ?? null).catch(() => null);
+  hole().then(s => { stand = s; });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || Date.now() - geladen < 10 * 6e4) return;
+    geladen = Date.now();
+    const s = await hole();
+    if (s && stand && s !== stand) location.reload();
+  });
+}
+</script>
+</body>
+</html>

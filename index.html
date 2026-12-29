@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Politik-Feed</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="symbol-192.png">
+<link rel="apple-touch-icon" href="symbol-180.png">
+<meta name="apple-mobile-web-app-title" content="Politik-Feed">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#15171a;--mut:#5a6068;--flaeche:#f1f2f3;--linie:#d9dbde;--akzent:#c4122f;--auf:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111214;--ink:#eceded;--mut:#a3a8ae;--flaeche:#1c1e21;--linie:#33363b;--akzent:#ff6b7d;--auf:#1a0508}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:460px;margin:auto;padding:max(32px,9vh) 20px 40px}
+h1{font-size:36px;line-height:1.05;margin:0 0 20px;letter-spacing:-.02em}
+h2{font-size:18px;margin:32px 0 6px}
+p{margin:0 0 12px}.klein{color:var(--mut);font-size:15px}
+label{font-weight:600;display:block;margin-bottom:6px}
+input,button{font:inherit;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--linie);padding:0 14px;color:var(--ink);background:var(--flaeche)}
+input{font-family:ui-monospace,Consolas,monospace;font-size:17px;letter-spacing:.04em;text-transform:uppercase}
+button{margin-top:10px;font-weight:600;cursor:pointer}
+form button{background:var(--akzent);color:var(--auf);border-color:var(--akzent)}
+:focus-visible{outline:3px solid var(--akzent);outline-offset:2px}
+#fehler{color:var(--akzent);margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Politik-Feed</h1>
+<p id="lauf" role="status">Wird geöffnet …</p>
+<div id="tor" hidden>
+<form id="form"><label for="k">Zugangsschlüssel</label>
+<input id="k" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required>
+<button>Öffnen</button><p id="fehler" role="alert"></p></form>
+<p class="klein">Einmal je Gerät. Er steht am PC in der Datei webapp-schluessel.txt.</p>
+<div id="einbau"><h2>Als App installieren</h2>
+<button id="installieren" type="button" hidden>Installieren</button>
+<p id="anleitung" class="klein"></p></div>
+</div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id), text = new TextEncoder();
+const zeige = s => { $('lauf').textContent = s; };
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const alsApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+$('einbau').hidden = alsApp;
+$('anleitung').textContent = apple
+  ? 'iPhone und iPad: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Den Schlüssel erst danach in der App eingeben, sie hat einen eigenen Speicher.'
+  : 'Android: im Menü ⋮ von Chrome „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.';
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); $('installieren').hidden = false; $('anleitung').hidden = true;
+  $('installieren').onclick = async () => { $('installieren').hidden = true; await e.prompt(); };
+});
+
+const ableiten = async k => {
+  const roh = await crypto.subtle.importKey('raw', text.encode(k), 'PBKDF2', false, ['deriveBits']);
+  return crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('politik-feed'), iterations: 200000}, roh, 512);
+};
+// true: passt, false: passt nicht, null: gerade nicht prüfbar (kein Netz)
+const passt = async bits => {
+  const mac = await crypto.subtle.importKey('raw', bits.slice(32), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', mac, text.encode('name:pruefung')));
+  let r; try { r = await fetch('d/' + [...h.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('') + '.bin', {cache: 'no-cache', signal: AbortSignal.timeout(8000)}); } catch { return null; }
+  if (r.status === 404) return false;
+  if (!r.ok) return null;
+  const b = await r.arrayBuffer(), enc = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['decrypt']);
+  return crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12)}, enc, b.slice(12)).then(() => true, () => false);
+};
+const weiter = async () => {
+  const reg = await navigator.serviceWorker.ready;
+  await new Promise(f => { const k = new MessageChannel(); k.port1.onmessage = f; reg.active.postMessage('schluessel', [k.port2]); setTimeout(f, 1500); });
+  location.replace('feed.html' + (/^#k=/.test(location.hash) ? '' : location.hash));
+};
+const tor = s => { $('lauf').hidden = !s; zeige(s || ''); $('tor').hidden = false; };
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault(); $('fehler').textContent = '';
+  const k = $('k').value.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (k.length !== 20) { $('fehler').textContent = `Der Schlüssel hat 20 Zeichen, eingegeben sind ${k.length}.`; return; }
+  const knopf = $('form').querySelector('button'); knopf.disabled = true;
+  try {
+    const bits = await ableiten(k), ok = await passt(bits);
+    if (ok) { await (await caches.open('tresor')).put('schluessel', new Response(bits)); navigator.storage?.persist?.().catch(() => {}); await weiter(); return; }
+    $('fehler').textContent = ok === false ? 'Der Schlüssel passt nicht.' : 'Keine Verbindung. Bitte noch einmal versuchen.';
+  } catch (x) { console.error(x); $('fehler').textContent = 'Das hat nicht geklappt: ' + x.message; }
+  knopf.disabled = false;
+});
+
+(async () => {
+  if (!('serviceWorker' in navigator) || !crypto.subtle || !('DecompressionStream' in window)) { zeige('Dieser Browser ist zu alt für die App. Nötig sind Chrome, Edge oder Safari ab Version 16.4.'); return; }
+  await navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'});
+  const r = await caches.open('tresor').then(c => c.match('schluessel'));
+  if (!r) { tor(); return; }
+  if (await passt(await r.arrayBuffer()) === false) { tor('Der Schlüssel wurde geändert. Bitte neu eingeben.'); return; }
+  await weiter();
+})().catch(x => { console.error(x); tor('Start fehlgeschlagen: ' + x.message); });
+}
+</script>
+</body>
+</html>
