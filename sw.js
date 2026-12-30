@@ -1,7 +1,7 @@
 // Holt die verschlüsselten Dateien, entschlüsselt sie auf dem Gerät und hält den letzten Stand für unterwegs vor.
 const HUELLE = 'huelle-1', DATEN = 'daten-1', TRESOR = 'tresor';
 const SCHALE = ['./', 'feed.html', 'manifest.webmanifest', 'symbol-192.png', 'symbol-512.png', 'symbol-180.png'];
-const JSONS = ['stand.json', 'daten.json', 'news.json', 'themen.json', 'zahlen.json'];
+const JSONS = ['stand.json', 'daten.json', 'youtube.json', 'news.json', 'themen.json', 'zahlen.json'];
 const BASIS = new URL('./', self.location).pathname;
 const text = new TextEncoder();
 let schluessel = null;

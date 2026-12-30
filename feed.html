@@ -34,7 +34,7 @@ if (!navigator.serviceWorker?.controller) location.replace('./' + location.hash)
 </script>
 <meta charset="utf-8">
 <title>Politik-Feed</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#15171a,#eceded);--mut:light-dark(#5a6068,#a3a8ae);--flaeche:light-dark(#f1f2f3,#1c1e21);--linie:light-dark(#d9dbde,#33363b);--akzent:light-dark(#c4122f,#ff6b7d);--auf:light-dark(#fff,#1a0508)}
 @supports not (color:light-dark(#fff,#000)){
@@ -43,7 +43,8 @@ if (!navigator.serviceWorker?.controller) location.replace('./' + location.hash)
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
-header,main{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+:root{--rand:max(16px,3vw)}
+header,main{max-width:1240px;margin:auto;padding-inline:var(--rand)}
 header{padding-block:28px 20px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
 h1{font-size:clamp(32px,5vw,44px);line-height:1.05;font-weight:750;margin:0;letter-spacing:-.02em}
 header p{margin:0;color:var(--mut);font-size:15px}
@@ -86,7 +87,7 @@ button{cursor:pointer;font-weight:600}
 .pfeil.vor::before{transform:rotate(135deg);left:-2px}
 .pfeil:disabled{opacity:.3;cursor:default}
 @media(hover:none){.pfeil{display:none}}
-.band{list-style:none;margin:0 calc(-1*max(16px,3vw));padding:0 max(16px,3vw) 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:max(16px,3vw);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.band{list-style:none;margin:0 calc(-1*var(--rand));padding:0 var(--rand) 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:var(--rand);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .band li{flex:0 0 clamp(230px,72vw,270px);scroll-snap-align:start}
 .band article,.band article>a{height:100%}
 .band .thema{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}
@@ -125,7 +126,7 @@ details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
 #tafel{margin-bottom:28px}
 #tafel h2{font-size:21px;margin:0 0 4px}
 #tafel h2:not(:first-child){margin-top:28px}
-.rahmen{overflow-x:auto;margin:10px calc(-1*max(16px,3vw)) 10px;padding-inline:max(16px,3vw);scrollbar-width:thin}
+.rahmen{overflow-x:auto;margin:10px calc(-1*var(--rand)) 10px;padding-inline:var(--rand);scrollbar-width:thin}
 table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:9px 0 9px 18px;border-bottom:1px solid var(--linie);white-space:nowrap}
 th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal;min-width:140px}
@@ -148,17 +149,100 @@ td svg{width:90px;height:26px;display:block;margin-left:auto;fill:none;stroke:va
 .balken .de{font-weight:750}.balken .de i{background:var(--akzent)}
 .balken .eu{font-weight:600}.balken .eu i{background:var(--ink)}
 .quelle{color:var(--mut);font-size:14px;margin:0;max-width:75ch}
+/* Videos: Quelle und Reihenfolge */
+.werkzeug{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.schalter{display:inline-flex;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;padding:3px}
+.schalter button{border:0;background:none;border-radius:9px;min-height:44px;padding:0 18px;color:var(--mut)}
+.schalter button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);border-radius:18px;width:min(540px,calc(100vw - 32px));max-height:min(86dvh,860px);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#0009}
+dialog>div{padding:18px 18px 12px}
+dialog h2{margin:0 0 4px;font-size:22px}
+dialog .hinweis{margin:0 0 12px}
+#ordnenart{display:flex}#ordnenart button{flex:1 1 auto;padding:0 10px}#ordnenart [hidden]{display:none}
+dialog .fertig{display:flex;gap:10px;justify-content:space-between;border-top:1px solid var(--linie);padding:12px 18px max(12px,env(safe-area-inset-bottom))}
+#plaetze{list-style:none;margin:0;padding:0 10px 10px;overflow-y:auto;overscroll-behavior:contain;flex:1}
+#plaetze li{display:flex;align-items:center;gap:2px;min-height:52px;background:var(--bg);user-select:none;-webkit-user-select:none}
+#plaetze li+li{border-top:1px solid var(--linie)}
+#plaetze li.zieht{border-radius:12px;background:var(--flaeche);outline:2px solid var(--akzent);outline-offset:-2px;position:relative;z-index:1}
+#plaetze li.aus>span{color:var(--mut);text-decoration:line-through}
+#plaetze li>span{flex:1;font-weight:600;line-height:1.3;padding:6px 4px}
+#plaetze button{background:none;border:0;width:44px;padding:0;flex:none}
+#plaetze button:disabled{opacity:.25}
+#plaetze .griff{cursor:grab;touch-action:none;color:var(--mut)}
+#plaetze .griff::before{content:"";display:block;width:18px;height:12px;margin:auto;border:solid currentColor;border-width:2px 0;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat}
+.zieht .griff{cursor:grabbing}
+.hoch::before,.runter::before{content:"";display:block;width:9px;height:9px;margin:auto;border:solid currentColor;border-width:2px 0 0 2px;transform:translateY(2px) rotate(45deg)}
+.runter::before{transform:translateY(-2px) rotate(225deg)}
+#plaetze label{display:grid;place-items:center;width:44px;min-height:44px;cursor:pointer}
+#plaetze input{width:22px;min-height:22px;height:22px;accent-color:var(--akzent)}
+#menueliste{display:grid;gap:2px;overflow-y:auto;padding:0 10px 10px}
+#menueliste a{display:flex;align-items:center;min-height:50px;padding:0 10px;border-radius:12px;color:inherit;text-decoration:none;font-weight:600}
+#menueliste a[aria-current]{background:var(--flaeche);color:var(--akzent)}
+#weitere{display:none}
+#seite{display:contents}
+section{scroll-margin-top:9999px} /* Reiterwechsel beginnt immer oben */
+/* Smartphone: Leiste unten am Daumen, Meldungen als kompakte Zeilen */
+@media(max-width:699px){
+body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+header{padding-block:16px 12px}h1{font-size:28px}header p{font-size:14px}
+#ordnenkopf{display:none}
+nav{position:fixed;inset:auto 0 0;z-index:3;margin:0;border:0;border-top:1px solid var(--linie);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav #tabs{flex:3;margin:0;padding:0;overflow:hidden}
+nav a,#weitere{flex:1 1 0;justify-content:center;text-align:center;min-height:58px;padding:0 4px;font-size:14px;line-height:1.2;border:0;border-top:3px solid transparent;border-radius:0;background:none}
+nav a:not(.haupt){display:none}
+#weitere{display:flex;align-items:center;color:var(--mut);overflow-wrap:anywhere}
+#weitere[aria-current]{color:var(--ink);border-color:var(--akzent)}
+.werkzeug .schalter{flex:1}.schalter button{flex:1;padding:0 8px}
+.band li{flex-basis:min(78vw,320px)}
+.reihe{margin-bottom:24px}
+#liste{gap:12px}
+#liste article>a:has(.bild){display:grid;grid-template-columns:minmax(0,1fr) 116px}
+#liste .bild{order:2;aspect-ratio:auto;height:88px;margin:14px 14px 0 0;border-radius:10px;overflow:hidden}
+#liste .text{padding-bottom:6px}
+#liste h2{font-size:17px}
+#liste .thema{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}
+#quellen{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*var(--rand));padding-inline:var(--rand)}
+#quellen button{flex:none}
+dialog{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0;max-height:88dvh}
+}
+/* Tablet: Reiter oben, zwei bis drei Karten nebeneinander */
+@media(min-width:700px) and (max-width:1099px){
+.band li{flex-basis:max(236px,31%)}
+#liste,#themen{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+}
+/* PC: Navigation links, ganze Breite für Inhalte */
+@media(min-width:1100px){
+:root{--rand:clamp(24px,2.4vw,44px)}
+body{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1760px;margin:auto}
+#seite{display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;overflow-y:auto;border-right:1px solid var(--linie);scrollbar-width:thin}
+header{display:block;margin:0;padding:26px 20px 18px}h1{font-size:32px}header p{font-size:14px;margin:6px 0 14px}
+#knoepfe{display:grid}#knoepfe button{text-align:left}
+nav{position:static;border:0;margin:0}
+nav div{flex-direction:column;padding:0 10px 20px;overflow:visible;margin:0}
+nav a{min-height:38px;padding:0 12px;border:0;border-radius:10px}
+#knoepfe{gap:6px}
+@media(pointer:coarse){nav a{min-height:44px}}
+nav a:hover{color:var(--ink);background:var(--flaeche)}
+nav a[aria-current]{background:var(--flaeche);color:var(--akzent)}
+main{max-width:none;margin:0;padding-top:28px;width:100%}
+.band li{flex-basis:clamp(250px,22%,330px)}
+}
 </style>
 </head>
 <body>
-<header><h1>Politik-Feed</h1><p id="stand" role="status">Folgen werden geladen …</p><div id="knoepfe"><button id="fenster" type="button" hidden>Als App installieren</button><button id="voll" type="button" hidden>Vollbild</button></div></header>
-<nav aria-label="Rubriken"><div id="tabs"><a href="#top">Top-Themen</a><a href="#videos">Videos</a><a href="#news">Alle News</a></div></nav>
+<div id="seite"><header><h1>Politik-Feed</h1><p id="stand" role="status">Folgen werden geladen …</p><div id="knoepfe"><button id="ordnenkopf" type="button" data-ordnen="reiter">Reihenfolge ändern</button><button id="fenster" type="button" hidden>Als App installieren</button><button id="voll" type="button" hidden>Vollbild</button></div></header>
+<nav aria-label="Rubriken"><div id="tabs"></div><button id="weitere" type="button" aria-haspopup="dialog">Mehr</button></nav></div>
 <main>
 <section id="top" aria-label="Top-Themen">
 <form id="pinform"><fieldset id="pin" disabled><input id="pinwort" maxlength="40" placeholder="Eigenes Thema, z. B. Rente" aria-label="Eigenes Thema anpinnen"><button>Anpinnen</button></fieldset></form>
 <p class="hinweis">Worüber die meisten Quellen in den letzten 24 Stunden berichten. Angepinnte Themen stehen oben.</p>
 <div id="themen"></div></section>
-<section id="videos" aria-label="Sendungen" hidden></section>
+<section id="videos" aria-label="Sendungen" hidden>
+<div class="werkzeug"><div id="quelle" class="schalter" role="group" aria-label="Quelle der Videos" hidden><button type="button" data-quelle="mediathek">Mediathek</button><button type="button" data-quelle="youtube">YouTube</button></div>
+<button type="button" data-ordnen="reihen">Reihenfolge</button></div>
+<div id="reihen"></div><p id="reiheninfo" class="hinweis"></p></section>
 <section id="feed" aria-label="Nachrichten" hidden>
 <div id="unter" class="chips" role="group" aria-label="Themen"></div>
 <div id="tafel" hidden></div>
@@ -172,11 +256,18 @@ td svg{width:90px;height:26px;display:block;margin-left:auto;fill:none;stroke:va
 <div id="liste"></div><button id="mehr" hidden>Mehr anzeigen</button>
 </section>
 </main>
+<dialog id="ordnen" aria-labelledby="ordnentitel"><div><h2 id="ordnentitel">Reihenfolge</h2>
+<p class="hinweis" id="ordnentext"></p>
+<div id="ordnenart" class="schalter" role="group" aria-label="Was ordnen"><button type="button" data-ordnen="reihen">Sendungen</button><button type="button" data-ordnen="reiter">Reiter</button><button type="button" data-ordnen="themen">Pins</button></div></div>
+<ol id="plaetze"></ol>
+<div class="fertig"><button type="button" id="ordnenweg">Zurücksetzen</button><button type="button" id="ordnenzu">Fertig</button></div></dialog>
+<dialog id="menue" aria-labelledby="menuetitel"><div><h2 id="menuetitel">Rubriken</h2></div><div id="menueliste"></div>
+<div class="fertig"><button type="button" data-ordnen="reiter">Reihenfolge ändern</button><button type="button" id="menuezu">Schließen</button></div></dialog>
 <script>
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const link = u => /^https:\/\/(www\.)?(ardmediathek|zdf|phoenix|3sat|n-tv|welt)\.de\//.test(u) ? esc(u) : '#';
+const link = u => /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(u) || /^https:\/\/(www\.)?(ardmediathek|zdf|phoenix|3sat|n-tv|welt)\.de\//.test(u) ? esc(u) : '#';
 const bild = b => /^bilder\/[0-9a-f]{12}\.jpg$/.test(b) ? b : '';
 const fmt = o => new Intl.DateTimeFormat('de-DE', {timeZone: 'Europe/Berlin', ...o});
 const tag = fmt({weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}), uhr = fmt({hour: '2-digit', minute: '2-digit'});
@@ -210,13 +301,13 @@ const hol = async n => { const r = await fetch(n, {cache: 'no-cache'}); if (!r.o
 // ---------- News ----------
 const HOCH = 6 * 36e5, SEITE = 30;               // ein Schwerpunkt zählt wie 6 Stunden neuer
 let zahlen = {}, kennzahl = '', sorten = {};
-const LEER = {quellen: {}, rubriken: {}, hoch: '', aus: '', ausblenden: false, themen: []};
-let news = [], themen = [], info = {quellen: [], rubriken: [], bereiche: {}, aspekte: {}, marken: []}, fokus = {...LEER}, gelesen = new Set(), db = null, zeigen = SEITE;
+const LEER = {quelle: 'mediathek', reihen: [], reihen_aus: [], reiter: [], reiter_aus: [], quellen: {}, rubriken: {}, hoch: '', aus: '', ausblenden: false, themen: []};
+let news = [], themen = [], info = {quellen: [], rubriken: [], bereiche: {}, aspekte: {}, marken: []}, fokus = {...LEER}, gelesen = new Set(), db = null, bereit = false, zeigen = SEITE;
 const wahl = {suche: '', zeitraum: '72', frist: '336', sortierung: 'fokus', quellen: [], thema: {}, aspekt: '', marke: ''};
 const kurz = r => r.toLowerCase().replace(/[^a-z0-9]/g, '');
 const newsLink = u => /^https:\/\/([a-z0-9-]+\.)*(tagesschau\.de|sportschau\.de|zdfheute\.de|wdr\.de|t-online\.de|bild\.de|heise\.de|golem\.de|t3n\.de|bigdata-insider\.de|electrive\.net|vogel\.de|pv-magazine\.de|solarserver\.de|energiezukunft\.eu|industrie\.de|egovernment\.de|klimareporter\.de|deutsche-handwerks-zeitung\.de|handwerk\.com|impulse\.de|marktundmittelstand\.de|deutsche-startups\.de|foerdermittel-wissenswert\.de)\//.test(u) ? esc(u) : '#';
 const worte = s => String(s || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
-const ansicht = () => location.hash.slice(1) || 'top';
+const ansicht = () => location.hash.slice(1) || reiter().find(r => !r.aus).id;
 
 // Pakete mit Vorschaubildern erst laden, wenn eine Kachel in die Nähe des Bildschirms kommt
 const pakete = {};
@@ -260,6 +351,114 @@ const newsKachel = ({m, alle, marke, knopf = ''}) => {
     ${rest.length ? `<ul class="auch">${rest.map(w => `<li><a href="${newsLink(w.url)}" ${ziel}><b>${esc(w.quelle)}:</b> <span>${esc(w.titel)}</span></a></li>`).join('')}</ul>` : ''}
     ${knopf}<div class="fuss"><span>${esc(zeit(m))}</span><button type="button" data-gelesen>${weg ? 'Ungelesen' : 'Gelesen'}</button></div></article>`;
 };
+
+// ---------- Reihenfolge: eigene Plätze zuerst, Neues dahinter in der üblichen Folge ----------
+let sendungen = [], folgen = [], yt = {videos: [], art: {}, fehlt: []};
+const ordne = (alle, plaetze, aus) => [...plaetze.map(id => alle.find(x => x.id === id)).filter(Boolean), ...alle.filter(x => !plaetze.includes(x.id))].map(x => ({...x, aus: aus.includes(x.id)}));
+const reiter = () => {
+  const r = ordne([{id: 'top', name: 'Top-Themen'}, {id: 'videos', name: 'Videos'}, {id: 'news', name: 'Alle News'}, ...info.rubriken.map(r => ({id: kurz(r), name: r}))], fokus.reiter, fokus.reiter_aus);
+  if (r.every(x => x.aus)) r[0].aus = false;
+  return r;
+};
+const quelle = () => fokus.quelle === 'youtube' && yt.videos.length ? 'youtube' : 'mediathek';
+const reihen = () => {
+  const videos = quelle() === 'youtube' ? yt.videos : folgen, neueste = l => l[0] ? +new Date(l[0].zeit) : 0;
+  const alle = sendungen.map(s => ({...s, folgen: videos.filter(f => f.reihe === s.id)}));
+  alle.sort((a, b) => b.nachrichten - a.nachrichten || (a.nachrichten ? 0 : neueste(b.folgen) - neueste(a.folgen)));
+  return ordne(alle, fokus.reihen, fokus.reihen_aus);
+};
+let videoStand = '', tabStand = '';
+const zeichneVideos = () => {
+  const y = quelle() === 'youtube', r = reihen(), da = r.filter(s => !s.aus && (!y || s.folgen.length)), aus = r.filter(s => s.aus).length;
+  const stand = JSON.stringify([y, da.map(s => s.id), aus]);
+  if (stand === videoStand) return pfeileAlle();
+  videoStand = stand;
+  $('quelle').hidden = !yt.videos.length;
+  $('quelle').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.quelle === quelle()));
+  $('reihen').innerHTML = da.map(s => zeile(y ? {...s, zusatz: yt.art[s.id] || ''} : s, s.folgen)).join('') || '<p class="leer">Alle Sendungen sind ausgeblendet.</p>';
+  $('reiheninfo').textContent = [aus && `${aus} ${aus === 1 ? 'Sendung ist' : 'Sendungen sind'} ausgeblendet, einblenden unter „Reihenfolge“.`,
+    y && yt.fehlt.length && `Nicht regelmäßig auf YouTube und deshalb nur unter „Mediathek“: ${yt.fehlt.join(', ')}.`].filter(Boolean).join(' ');
+  pfeileAlle();
+};
+const zeichneTabs = () => {
+  const tab = ansicht(), da = reiter().filter(r => !r.aus), stand = JSON.stringify([tab, da]);
+  if (stand === tabStand) return;
+  tabStand = stand;
+  const eintrag = (r, k = '') => `<a href="#${r.id}"${k}${r.id === tab ? ' aria-current="page"' : ''}>${esc(r.name)}</a>`;
+  $('tabs').innerHTML = da.map((r, i) => eintrag(r, i < 3 ? ' class="haupt"' : '')).join('');
+  $('menueliste').innerHTML = da.slice(3).map(r => eintrag(r)).join('');
+  const extra = da.slice(3).find(r => r.id === tab);
+  $('weitere').textContent = extra?.name || 'Mehr';
+  extra ? $('weitere').setAttribute('aria-current', 'page') : $('weitere').removeAttribute('aria-current');
+  const an = $('tabs').querySelector('[aria-current]');
+  if (an?.offsetParent) an.scrollIntoView({block: 'nearest', inline: 'nearest'});
+};
+const ORDNEN = {
+  reihen: {liste: reihen, text: 'Gilt für Mediathek und YouTube. Am Griff ziehen oder die Pfeile nutzen, das Häkchen blendet ein und aus.', weg: 'Neueste zuerst'},
+  reiter: {liste: reiter, text: 'Der erste Reiter öffnet sich beim Start. Auf dem Smartphone stehen die ersten drei in der Leiste unten.', weg: 'Zurücksetzen'},
+  themen: {liste: () => fokus.themen.map(t => ({id: t, name: t})), text: 'Reihenfolge der angepinnten Themen unter „Top-Themen“.', weg: ''}
+};
+let ordnenArt = 'reihen';
+const plaetze = () => {
+  const o = ORDNEN[ordnenArt], l = o.liste();
+  $('ordnentext').textContent = o.text;
+  $('ordnenweg').textContent = o.weg; $('ordnenweg').style.visibility = o.weg ? '' : 'hidden';
+  $('ordnenart').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.ordnen === ordnenArt); if (b.dataset.ordnen === 'themen') b.hidden = fokus.themen.length < 2; });
+  $('plaetze').innerHTML = l.map(x => `<li data-id="${esc(x.id)}" class="${x.aus ? 'aus' : ''}"><button type="button" class="griff" aria-label="${esc(x.name)} verschieben, Pfeiltasten hoch und runter"></button><span>${esc(x.name.replace('Aktuelle Nachrichten: ', 'Nachrichten: '))}</span>
+    <button type="button" class="hoch" aria-label="${esc(x.name)} nach oben"></button><button type="button" class="runter" aria-label="${esc(x.name)} nach unten"></button>${ordnenArt === 'themen' ? '' : `<label><input type="checkbox" aria-label="${esc(x.name)} anzeigen"${x.aus ? '' : ' checked'}></label>`}</li>`).join('');
+  enden();
+};
+const enden = () => { const l = [...$('plaetze').children]; l.forEach((li, i) => { li.querySelector('.hoch').disabled = !i; li.querySelector('.runter').disabled = i === l.length - 1; }); };
+const merke = () => {
+  const l = [...$('plaetze').children], ids = l.map(li => li.dataset.id), aus = l.filter(li => li.classList.contains('aus')).map(li => li.dataset.id);
+  fokus = ordnenArt === 'themen' ? {...fokus, themen: ids} : {...fokus, [ordnenArt]: ids, [ordnenArt + '_aus']: aus};
+  enden(); sichere(); zeichne();
+};
+const oeffneOrdnen = art => { if (!bereit) return; ordnenArt = art; $('menue').close(); plaetze(); if (!$('ordnen').open) $('ordnen').showModal(); $('plaetze').scrollTop = 0; };
+document.addEventListener('click', e => {
+  const art = e.target.closest?.('[data-ordnen]')?.dataset.ordnen; if (art) oeffneOrdnen(art);
+  if (e.target === $('ordnen') || e.target === $('menue')) e.target.close();       // Klick neben das Fenster
+});
+$('ordnenzu').onclick = () => $('ordnen').close();
+$('menuezu').onclick = () => $('menue').close();
+$('weitere').onclick = () => { $('menue').showModal(); $('menueliste').querySelector('[aria-current],a')?.focus(); };
+$('menueliste').addEventListener('click', e => { if (e.target.closest('a')) $('menue').close(); });
+$('ordnenweg').onclick = () => { fokus = {...fokus, [ordnenArt]: [], [ordnenArt + '_aus']: []}; sichere(); plaetze(); zeichne(); };
+$('quelle').addEventListener('click', e => {
+  const q = e.target.dataset.quelle; if (!q || q === quelle()) return;
+  fokus = {...fokus, quelle: q}; sichere(); zeichne();
+});
+const schiebe = (li, hoch) => { const n = hoch ? li.previousElementSibling : li.nextElementSibling; if (!n) return false; hoch ? li.after(n) : li.before(n); return true; };
+$('plaetze').addEventListener('click', e => {
+  const k = e.target.closest('.hoch,.runter'); if (!k) return;
+  const li = k.closest('li');
+  if (schiebe(li, k.classList.contains('hoch'))) { merke(); (k.disabled ? li.querySelector('.griff') : k).focus(); li.scrollIntoView({block: 'nearest'}); }
+});
+$('plaetze').addEventListener('change', e => {
+  const li = e.target.closest('li');
+  if (!e.target.checked && $('plaetze').querySelectorAll('input:checked').length === 0) { e.target.checked = true; return; }
+  li.classList.toggle('aus', !e.target.checked); merke();
+});
+$('plaetze').addEventListener('keydown', e => {
+  if (!e.target.classList.contains('griff') || !/^Arrow(Up|Down)$/.test(e.key)) return;
+  e.preventDefault();
+  if (schiebe(e.target.closest('li'), e.key === 'ArrowUp')) { merke(); e.target.focus(); e.target.closest('li').scrollIntoView({block: 'nearest'}); }
+});
+// Ziehen mit Maus, Finger oder Stift: die Nachbarn rücken, die gezogene Zeile bleibt im Dokument
+$('plaetze').addEventListener('pointerdown', e => {
+  if (!e.target.classList.contains('griff') || e.button) return;
+  const li = e.target.closest('li'), l = $('plaetze'); let y = e.clientY, bewegt = false, lauf;
+  li.classList.add('zieht'); e.target.setPointerCapture(e.pointerId);
+  const rueck = () => {
+    for (let n; (n = li.previousElementSibling) && y < n.getBoundingClientRect().top + n.offsetHeight / 2;) { li.after(n); bewegt = true; }
+    for (let n; (n = li.nextElementSibling) && y > n.getBoundingClientRect().top + n.offsetHeight / 2;) { li.before(n); bewegt = true; }
+  };
+  const rolle = () => { const r = l.getBoundingClientRect(), v = y < r.top + 44 ? -7 : y > r.bottom - 44 ? 7 : 0; if (v) { l.scrollTop += v; rueck(); } lauf = requestAnimationFrame(rolle); };
+  const zug = x => { y = x.clientY; rueck(); };
+  const ende = () => { cancelAnimationFrame(lauf); li.classList.remove('zieht'); e.target.removeEventListener('pointermove', zug); e.target.removeEventListener('pointerup', ende); e.target.removeEventListener('pointercancel', ende); if (bewegt) merke(); };
+  e.target.addEventListener('pointermove', zug); e.target.addEventListener('pointerup', ende); e.target.addEventListener('pointercancel', ende);
+  lauf = requestAnimationFrame(rolle);
+});
 
 // Top-Themen: angepinnte Stichwörter zuerst, dann die automatisch gebildeten Themen
 const zeichneThemen = () => {
@@ -359,8 +558,8 @@ const zeichneKopf = () => {
 const zeichne = () => {
   const tab = ansicht(), video = tab === 'videos', top = tab === 'top';
   $('videos').hidden = !video; $('top').hidden = !top; $('feed').hidden = video || top;
-  document.querySelectorAll('#tabs a').forEach(a => { const an = a.hash === '#' + tab; an ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); if (an) a.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
-  if (video) return pfeileAlle();
+  zeichneTabs();
+  if (video) return zeichneVideos();
   if (top) return zeichneThemen();
   const erg = auswahl();
   $('zahl').textContent = erg.length ? `${erg.length} ${erg.length === 1 ? 'Meldung' : 'Meldungen'}` : 'Keine Meldung passt zu Suche und Filtern.';
@@ -379,6 +578,7 @@ const setze = (id, an) => {
   document.querySelectorAll('article[data-id]').forEach(el => { if (el.dataset.id === id) { el.classList.toggle('gelesen', an); el.querySelector('[data-gelesen]').textContent = an ? 'Ungelesen' : 'Gelesen'; } });
   if (db) schreibe(() => an ? db.doc('gelesen/' + id).set({am: new Date().toISOString()}) : db.doc('gelesen/' + id).delete());
 };
+const sichere = () => { const f = fokus; if (db && bereit) schreibe(() => db.doc('einstellungen/feed').set(f)); };
 const felder = () => {
   const feld = (art, n) => `<label>${esc(n)}<select id="f-${art}-${kurz(n)}" data-art="${art}" data-name="${esc(n)}">${[['', 'Normal'], ['hoch', 'Höher'], ['aus', 'Ausblenden']].map(([v, l]) => `<option value="${v}"${(fokus[art][n] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
   $('felder').innerHTML = `<p class="hinweis">„Höher“ zählt wie 6 Stunden neuer. Bei Stichwörtern mehrere mit Komma trennen.</p>
@@ -387,16 +587,14 @@ const felder = () => {
     <label class="breit" style="flex-direction:row;justify-content:start"><input id="f-gelesen" type="checkbox" style="min-height:24px;width:24px"${fokus.ausblenden ? ' checked' : ''}>Gelesenes ausblenden</label>`;
 };
 const speichern = () => {
-  const neuF = {quellen: {}, rubriken: {}, hoch: $('f-hoch').value.slice(0, 500), aus: $('f-aus').value.slice(0, 500), ausblenden: $('f-gelesen').checked, themen: fokus.themen};
+  const neuF = {...fokus, quellen: {}, rubriken: {}, hoch: $('f-hoch').value.slice(0, 500), aus: $('f-aus').value.slice(0, 500), ausblenden: $('f-gelesen').checked};
   $('felder').querySelectorAll('select').forEach(s => { if (s.value) neuF[s.dataset.art][s.dataset.name] = s.value; });
-  fokus = neuF; neu();
-  if (db) schreibe(() => db.doc('einstellungen/feed').set(neuF));
+  fokus = neuF; neu(); sichere();
 };
 const pinne = liste => {
-  fokus = {...fokus, themen: liste.slice(0, 20)}; zeichne();
-  if (db) schreibe(() => db.doc('einstellungen/feed').set(fokus));
+  fokus = {...fokus, themen: liste.slice(0, 20)}; zeichne(); sichere();
 };
-const frei = () => { $('felder').disabled = false; $('pin').disabled = false; };
+const frei = () => { bereit = true; $('felder').disabled = false; $('pin').disabled = false; };
 const verbinden = async () => {
   try { db = await window.claude?.use?.('db') ?? null; } catch (e) { console.error(e); }
   if (!db) { frei(); melde('Keine Datenbank erreichbar. Einstellungen gelten nur, bis die Seite neu lädt.'); return; }
@@ -406,7 +604,7 @@ const verbinden = async () => {
   db.doc('einstellungen/feed').onSnapshot(s => {
     if (s.metadata.hasPendingWrites) return;
     const d = s.exists ? s.data() : {}, vorher = JSON.stringify(fokus);
-    fokus = {...LEER, ...d, quellen: {...d.quellen}, rubriken: {...d.rubriken}, themen: Array.isArray(d.themen) ? d.themen.map(String) : []};
+    fokus = {...LEER, ...d, quellen: {...d.quellen}, rubriken: {...d.rubriken}, ...Object.fromEntries(['themen', 'reihen', 'reihen_aus', 'reiter', 'reiter_aus'].map(k => [k, Array.isArray(d[k]) ? d[k].map(String) : []]))};
     if (!s.metadata.fromCache) { clearTimeout(uhrwerk); frei(); }
     if (vorher !== JSON.stringify(fokus)) { if (!$('felder').contains(document.activeElement)) felder(); zeichne(); }
   }, fehler);
@@ -474,14 +672,11 @@ addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news'
 // ---------- Start ----------
 const start = vorher => {
   Object.assign(wahl, vorher?.wahl);
-  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; })]).then(([st, daten, nw, th, za]) => {
+  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; })]).then(([st, daten, nw, th, za, y]) => {
     const d = new Date(st.stand);
     $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`;
-    const reihe = st.reihen.map(s => [s, daten.filter(f => f.reihe === s.id)]);
-    reihe.sort((a, b) => b[0].nachrichten - a[0].nachrichten || (a[0].nachrichten ? 0 : (b[1][0] ? +new Date(b[1][0].zeit) : 0) - (a[1][0] ? +new Date(a[1][0].zeit) : 0)));
-    $('videos').innerHTML = reihe.map(r => zeile(...r)).join('');
+    sendungen = st.reihen; folgen = daten; yt = y;
     info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
-    $('tabs').insertAdjacentHTML('beforeend', info.rubriken.map(r => `<a href="#${kurz(r)}">${esc(r)}</a>`).join(''));
     filterZeigen(); felder(); zeichne(); verbinden();
   }).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
 };
