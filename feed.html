@@ -673,8 +673,8 @@ addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news'
 const start = vorher => {
   Object.assign(wahl, vorher?.wahl);
   Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; })]).then(([st, daten, nw, th, za, y]) => {
-    const d = new Date(st.stand);
-    $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`;
+    const d = new Date(st.stand), alt = Math.floor((Date.now() - d) / 36e5);
+    $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}${alt >= 14 ? ` – veraltet, seit ${alt} Stunden kein Abruf` : ''}`;
     sendungen = st.reihen; folgen = daten; yt = y;
     info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
     filterZeigen(); felder(); zeichne(); verbinden();
