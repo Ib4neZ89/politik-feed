@@ -87,6 +87,13 @@ button{cursor:pointer;font-weight:600}
 .pfeil.vor::before{transform:rotate(135deg);left:-2px}
 .pfeil:disabled{opacity:.3;cursor:default}
 @media(hover:none){.pfeil{display:none}}
+.abruf{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center}
+.abruf svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.abruf[aria-busy=true] svg{animation:dreh 1s linear infinite}
+@keyframes dreh{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.abruf[aria-busy=true] svg{animation:none;opacity:.4}}
+.abrufinfo{margin:0 0 10px;color:var(--mut);font-size:14px}
+.abrufinfo:empty{display:none}
 .band{list-style:none;margin:0 calc(-1*var(--rand));padding:0 var(--rand) 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:var(--rand);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .band li{flex:0 0 clamp(230px,72vw,270px);scroll-snap-align:start}
 .band article,.band article>a{height:100%}
@@ -288,8 +295,10 @@ const ziel = 'target="_blank" rel="noopener"';
 const karte = f => `<li><article><a href="${link(f.url)}" ${ziel}><div class="bild">${bild(f.bild) ? `<img src="${bild(f.bild)}" alt="" loading="lazy">` : `<div class="ohne">${esc(f.name)}</div>`}
   ${Date.now() - new Date(f.zeit) < 864e5 ? '<span class="neu">Neu</span>' : ''}<span class="dauer">${+f.minuten} min</span></div>
   <div class="text"><h3>${esc(f.titel)}</h3>${f.thema ? `<p class="thema">${esc(f.thema)}</p>` : ''}<p class="zeit">${esc(zeit(f))}</p></div></a></article></li>`;
-const zeile = (s, folgen) => `<section class="reihe" aria-label="${esc(s.name)}"><div class="kopf"><h2>${esc(s.name)}</h2><span>${esc(s.zusatz || (s.nachrichten ? '' : s.sender))}</span>
-  ${folgen.length ? '<button type="button" class="pfeil" aria-label="Zurück" disabled></button><button type="button" class="pfeil vor" aria-label="Weiter"></button>' : ''}</div>
+const RUND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.7L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.7L20 15M20 20v-5h-5"/></svg>';
+const zeile = (s, folgen) => `<section class="reihe" data-reihe="${esc(s.id)}" aria-label="${esc(s.name)}"><div class="kopf"><h2>${esc(s.name)}</h2><span>${esc(s.zusatz || (s.nachrichten ? '' : s.sender))}</span>
+  ${folgen.length ? '<button type="button" class="pfeil" aria-label="Zurück" disabled></button><button type="button" class="pfeil vor" aria-label="Weiter"></button>' : ''}
+  <button type="button" class="abruf" aria-label="${esc(s.name)}: neuen Stand abrufen" title="Neuen Stand abrufen">${RUND}</button></div><p class="abrufinfo" role="status"></p>
   ${folgen.length ? `<ul class="band">${folgen.map(karte).join('')}</ul>` : `<p class="leer">${esc(s.grund || 'Keine Folge gefunden')}</p>`}</section>`;
 const pfeile = b => { const [zur, vor] = b.parentNode.querySelectorAll('.pfeil'); zur.disabled = b.scrollLeft < 8; vor.disabled = b.scrollLeft + b.clientWidth > b.scrollWidth - 8; };
 const pfeileAlle = () => document.querySelectorAll('.band').forEach(pfeile);
@@ -696,16 +705,43 @@ $('pinform').addEventListener('submit', e => {
 addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news') zeichneKopf(); neu(); scrollTo(0, 0); });
 
 // ---------- Start ----------
-const start = vorher => {
-  Object.assign(wahl, vorher?.wahl);
-  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; }), hol('themenvideos.json').catch(e => { console.error(e); return tv; })]).then(([st, daten, nw, th, za, y, v]) => {
+let geladen = '';                    // Zeitpunkt des Abrufs, der gerade angezeigt wird
+const lade = () => Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; }), hol('themenvideos.json').catch(e => { console.error(e); return tv; })]).then(([st, daten, nw, th, za, y, v]) => {
+    geladen = st.stand;
     const d = new Date(st.stand), alt = Math.floor((Date.now() - d) / 36e5);
     $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}${alt >= 14 ? ` – veraltet, seit ${alt} Stunden kein Abruf` : ''}`;
     sendungen = st.reihen; folgen = daten; yt = y; tv = v;
     info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
-    filterZeigen(); felder(); zeichne(); verbinden();
-  }).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
+    videoStand = '';
+    filterZeigen(); felder(); zeichne();
+  });
+const start = vorher => {
+  Object.assign(wahl, vorher?.wahl);
+  lade().then(verbinden).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
 };
+// Abrufen-Knopf je Zeile: holt den neuesten hochgeladenen Stand, ohne die Seite neu zu laden
+$('videos').addEventListener('click', async e => {
+  const k = e.target.closest('.abruf'); if (!k || k.getAttribute('aria-busy')) return;
+  const id = k.closest('.reihe').dataset.reihe, da = () => reihen().find(r => r.id === id)?.folgen.map(f => f.url) || [];
+  const finde = () => [...document.querySelectorAll('.reihe')].find(x => x.dataset.reihe === id);
+  k.setAttribute('aria-busy', 'true');
+  let text;
+  try {
+    const st = await hol('stand.json'), wann = s => { const d = new Date(s); return `${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`; };
+    if (st.stand === geladen) text = `Kein neuerer Stand vorhanden. Letzter Abruf: ${wann(geladen)}`;
+    else {
+      const vorher = da(), rollen = new Map([...document.querySelectorAll('.reihe')].map(x => [x.dataset.reihe, x.querySelector('.band')?.scrollLeft || 0]));
+      await lade();
+      document.querySelectorAll('.reihe').forEach(x => { const b = x.querySelector('.band'); if (b && x.dataset.reihe !== id) b.scrollLeft = rollen.get(x.dataset.reihe) || 0; });
+      const n = da().filter(u => !vorher.includes(u)).length;
+      text = `${n ? `${n} ${n === 1 ? 'neues Video' : 'neue Videos'}` : 'Aktualisiert, in dieser Zeile nichts Neues'}. Stand: ${wann(geladen)}`;
+    }
+  } catch (x) { console.error(x); text = 'Abruf fehlgeschlagen. Bitte die Verbindung prüfen.'; }
+  k.removeAttribute('aria-busy');
+  const z = finde(); if (!z) return;
+  z.querySelector('.abrufinfo').textContent = text;
+  if (!k.isConnected) z.querySelector('.abruf').focus({preventScroll: true});
+});
 // ---------- Eigenes Fenster (Claude-Desktop-App) ----------
 const symbol = () => {
   const c = document.createElement('canvas'); c.width = c.height = 256;
