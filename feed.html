@@ -120,6 +120,9 @@ details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chips button{font-size:15px;border-radius:22px;padding:0 16px}
 .chips button[aria-pressed=true]{background:var(--akzent);color:var(--auf);border-color:var(--akzent)}
+#videothemen{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-4px -4px 12px;padding:4px}
+#videothemen button{flex:none;white-space:nowrap}
+#quelle[hidden]+button{margin-left:auto}
 .chips.klein button{min-height:40px;font-weight:400;padding:0 13px}
 .chips.klein button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #eng{scroll-margin-top:64px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
@@ -240,6 +243,7 @@ main{max-width:none;margin:0;padding-top:28px;width:100%}
 <p class="hinweis">Worüber die meisten Quellen in den letzten 24 Stunden berichten. Angepinnte Themen stehen oben.</p>
 <div id="themen"></div></section>
 <section id="videos" aria-label="Sendungen" hidden>
+<div id="videothemen" class="chips" role="group" aria-label="Themen der Videos" hidden></div>
 <div class="werkzeug"><div id="quelle" class="schalter" role="group" aria-label="Quelle der Videos" hidden><button type="button" data-quelle="mediathek">Mediathek</button><button type="button" data-quelle="youtube">YouTube</button></div>
 <button type="button" data-ordnen="reihen">Reihenfolge</button></div>
 <div id="reihen"></div><p id="reiheninfo" class="hinweis"></p></section>
@@ -258,7 +262,7 @@ main{max-width:none;margin:0;padding-top:28px;width:100%}
 </main>
 <dialog id="ordnen" aria-labelledby="ordnentitel"><div><h2 id="ordnentitel">Reihenfolge</h2>
 <p class="hinweis" id="ordnentext"></p>
-<div id="ordnenart" class="schalter" role="group" aria-label="Was ordnen"><button type="button" data-ordnen="reihen">Sendungen</button><button type="button" data-ordnen="reiter">Reiter</button><button type="button" data-ordnen="themen">Pins</button></div></div>
+<div id="ordnenart" class="schalter" role="group" aria-label="Was ordnen"><button type="button" data-ordnen="reihen">Zeilen</button><button type="button" data-ordnen="videothemen">Themen</button><button type="button" data-ordnen="reiter">Reiter</button><button type="button" data-ordnen="themen">Pins</button></div></div>
 <ol id="plaetze"></ol>
 <div class="fertig"><button type="button" id="ordnenweg">Zurücksetzen</button><button type="button" id="ordnenzu">Fertig</button></div></dialog>
 <dialog id="menue" aria-labelledby="menuetitel"><div><h2 id="menuetitel">Rubriken</h2></div><div id="menueliste"></div>
@@ -275,6 +279,7 @@ const zone = d => fmt({timeZoneName: 'short'}).formatToParts(d).find(p => p.type
 const zeit = f => {
   const d = new Date(f.zeit);
   if (f.zeit_art === 'nur_datum') return tag.format(d);
+  if (f.zeit_art === 'etwa') return `ca. ${tag.format(d).replace(/^\S+ /, '')}`;
   return `${f.zeit_art === 'online' ? 'Online ab ' : ''}${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`;
 };
 const ziel = 'target="_blank" rel="noopener"';
@@ -301,9 +306,9 @@ const hol = async n => { const r = await fetch(n, {cache: 'no-cache'}); if (!r.o
 // ---------- News ----------
 const HOCH = 6 * 36e5, SEITE = 30;               // ein Schwerpunkt zählt wie 6 Stunden neuer
 let zahlen = {}, kennzahl = '', sorten = {};
-const LEER = {quelle: 'mediathek', reihen: [], reihen_aus: [], reiter: [], reiter_aus: [], quellen: {}, rubriken: {}, hoch: '', aus: '', ausblenden: false, themen: []};
+const LEER = {quelle: 'mediathek', reihen: [], reihen_aus: [], videothemen: [], videothemen_aus: [], reiter: [], reiter_aus: [], quellen: {}, rubriken: {}, hoch: '', aus: '', ausblenden: false, themen: []};
 let news = [], themen = [], info = {quellen: [], rubriken: [], bereiche: {}, aspekte: {}, marken: []}, fokus = {...LEER}, gelesen = new Set(), db = null, bereit = false, zeigen = SEITE;
-const wahl = {suche: '', zeitraum: '72', frist: '336', sortierung: 'fokus', quellen: [], thema: {}, aspekt: '', marke: ''};
+const wahl = {suche: '', zeitraum: '72', frist: '336', sortierung: 'fokus', quellen: [], thema: {}, aspekt: '', marke: '', video: ''};
 const kurz = r => r.toLowerCase().replace(/[^a-z0-9]/g, '');
 const newsLink = u => /^https:\/\/([a-z0-9-]+\.)*(tagesschau\.de|sportschau\.de|zdfheute\.de|wdr\.de|t-online\.de|bild\.de|heise\.de|golem\.de|t3n\.de|bigdata-insider\.de|electrive\.net|vogel\.de|pv-magazine\.de|solarserver\.de|energiezukunft\.eu|industrie\.de|egovernment\.de|klimareporter\.de|deutsche-handwerks-zeitung\.de|handwerk\.com|impulse\.de|marktundmittelstand\.de|deutsche-startups\.de|foerdermittel-wissenswert\.de)\//.test(u) ? esc(u) : '#';
 const worte = s => String(s || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
@@ -353,7 +358,7 @@ const newsKachel = ({m, alle, marke, knopf = ''}) => {
 };
 
 // ---------- Reihenfolge: eigene Plätze zuerst, Neues dahinter in der üblichen Folge ----------
-let sendungen = [], folgen = [], yt = {videos: [], art: {}, fehlt: []};
+let sendungen = [], folgen = [], yt = {videos: [], art: {}, fehlt: []}, tv = {themen: [], reihen: [], videos: []};
 const ordne = (alle, plaetze, aus) => [...plaetze.map(id => alle.find(x => x.id === id)).filter(Boolean), ...alle.filter(x => !plaetze.includes(x.id))].map(x => ({...x, aus: aus.includes(x.id)}));
 const reiter = () => {
   const r = ordne([{id: 'top', name: 'Top-Themen'}, {id: 'videos', name: 'Videos'}, {id: 'news', name: 'Alle News'}, ...info.rubriken.map(r => ({id: kurz(r), name: r}))], fokus.reiter, fokus.reiter_aus);
@@ -361,7 +366,16 @@ const reiter = () => {
   return r;
 };
 const quelle = () => fokus.quelle === 'youtube' && yt.videos.length ? 'youtube' : 'mediathek';
+// Themen unter „Videos“: Politik aus den Mediatheken, die übrigen von YouTube
+const videothemen = () => {
+  const r = ordne([{id: 'politik', name: 'Nachrichten und Politik'}, ...tv.themen], fokus.videothemen, fokus.videothemen_aus);
+  if (r.every(x => x.aus)) r[0].aus = false;
+  return r;
+};
+const videothema = () => { const da = videothemen().filter(t => !t.aus); return (da.find(t => t.id === wahl.video) || da[0]).id; };
 const reihen = () => {
+  const t = videothema();
+  if (t !== 'politik') return ordne(tv.reihen.filter(r => r.thema === t).map(r => ({...r, folgen: tv.videos.filter(f => f.reihe === r.id)})), fokus.reihen, fokus.reihen_aus);
   const videos = quelle() === 'youtube' ? yt.videos : folgen, neueste = l => l[0] ? +new Date(l[0].zeit) : 0;
   const alle = sendungen.map(s => ({...s, folgen: videos.filter(f => f.reihe === s.id)}));
   alle.sort((a, b) => b.nachrichten - a.nachrichten || (a.nachrichten ? 0 : neueste(b.folgen) - neueste(a.folgen)));
@@ -369,14 +383,19 @@ const reihen = () => {
 };
 let videoStand = '', tabStand = '';
 const zeichneVideos = () => {
-  const y = quelle() === 'youtube', r = reihen(), da = r.filter(s => !s.aus && (!y || s.folgen.length)), aus = r.filter(s => s.aus).length;
-  const stand = JSON.stringify([y, da.map(s => s.id), aus]);
+  const t = videothema(), politik = t === 'politik', y = politik && quelle() === 'youtube', r = reihen(), da = r.filter(s => !s.aus && (politik && !y || s.folgen.length)), aus = r.filter(s => s.aus).length;
+  const stand = JSON.stringify([t, videothemen(), y, da.map(s => s.id), aus]);
   if (stand === videoStand) return pfeileAlle();
   videoStand = stand;
-  $('quelle').hidden = !yt.videos.length;
+  $('videothemen').hidden = !tv.themen.length;
+  $('videothemen').innerHTML = videothemen().filter(x => !x.aus).map(x => `<button type="button" data-video="${esc(x.id)}" aria-pressed="${x.id === t}">${esc(x.name)}</button>`).join('');
+  const an = $('videothemen').querySelector('[aria-pressed=true]'), leiste = $('videothemen');
+  if (an) leiste.scrollLeft = an.offsetLeft - leiste.offsetLeft - (leiste.clientWidth - an.offsetWidth) / 2;
+  $('quelle').hidden = !politik || !yt.videos.length;
   $('quelle').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.quelle === quelle()));
-  $('reihen').innerHTML = da.map(s => zeile(y ? {...s, zusatz: yt.art[s.id] || ''} : s, s.folgen)).join('') || '<p class="leer">Alle Sendungen sind ausgeblendet.</p>';
-  $('reiheninfo').textContent = [aus && `${aus} ${aus === 1 ? 'Sendung ist' : 'Sendungen sind'} ausgeblendet, einblenden unter „Reihenfolge“.`,
+  $('reihen').innerHTML = da.map(s => zeile(y ? {...s, zusatz: yt.art[s.id] || ''} : s, s.folgen)).join('') || '<p class="leer">Alle Zeilen sind ausgeblendet.</p>';
+  $('reiheninfo').textContent = [aus && `${aus} ${aus === 1 ? 'Zeile ist' : 'Zeilen sind'} ausgeblendet, einblenden unter „Reihenfolge“.`,
+    !politik && 'Quelle: YouTube. „ca.“ heißt: YouTube nennt nur Wochen oder Monate.',
     y && yt.fehlt.length && `Nicht regelmäßig auf YouTube und deshalb nur unter „Mediathek“: ${yt.fehlt.join(', ')}.`].filter(Boolean).join(' ');
   pfeileAlle();
 };
@@ -394,8 +413,9 @@ const zeichneTabs = () => {
   if (an?.offsetParent) an.scrollIntoView({block: 'nearest', inline: 'nearest'});
 };
 const ORDNEN = {
-  reihen: {liste: reihen, text: 'Gilt für Mediathek und YouTube. Am Griff ziehen oder die Pfeile nutzen, das Häkchen blendet ein und aus.', weg: 'Neueste zuerst'},
+  reihen: {liste: reihen, text: 'Zeilen im gerade gewählten Thema. Am Griff ziehen oder die Pfeile nutzen, das Häkchen blendet ein und aus.', weg: 'Neueste zuerst'},
   reiter: {liste: reiter, text: 'Der erste Reiter öffnet sich beim Start. Auf dem Smartphone stehen die ersten drei in der Leiste unten.', weg: 'Zurücksetzen'},
+  videothemen: {liste: videothemen, text: 'Themen unter „Videos“. Das erste öffnet sich beim Start.', weg: 'Zurücksetzen'},
   themen: {liste: () => fokus.themen.map(t => ({id: t, name: t})), text: 'Reihenfolge der angepinnten Themen unter „Top-Themen“.', weg: ''}
 };
 let ordnenArt = 'reihen';
@@ -411,7 +431,8 @@ const plaetze = () => {
 const enden = () => { const l = [...$('plaetze').children]; l.forEach((li, i) => { li.querySelector('.hoch').disabled = !i; li.querySelector('.runter').disabled = i === l.length - 1; }); };
 const merke = () => {
   const l = [...$('plaetze').children], ids = l.map(li => li.dataset.id), aus = l.filter(li => li.classList.contains('aus')).map(li => li.dataset.id);
-  fokus = ordnenArt === 'themen' ? {...fokus, themen: ids} : {...fokus, [ordnenArt]: ids, [ordnenArt + '_aus']: aus};
+  const fremd = k => fokus[k].filter(id => !ids.includes(id));      // Zeilen der anderen Videothemen behalten ihren Platz
+  fokus = ordnenArt === 'themen' ? {...fokus, themen: ids} : {...fokus, [ordnenArt]: [...ids, ...fremd(ordnenArt)], [ordnenArt + '_aus']: [...aus, ...fremd(ordnenArt + '_aus')]};
   enden(); sichere(); zeichne();
 };
 const oeffneOrdnen = art => { if (!bereit) return; ordnenArt = art; $('menue').close(); plaetze(); if (!$('ordnen').open) $('ordnen').showModal(); $('plaetze').scrollTop = 0; };
@@ -423,7 +444,12 @@ $('ordnenzu').onclick = () => $('ordnen').close();
 $('menuezu').onclick = () => $('menue').close();
 $('weitere').onclick = () => { $('menue').showModal(); $('menueliste').querySelector('[aria-current],a')?.focus(); };
 $('menueliste').addEventListener('click', e => { if (e.target.closest('a')) $('menue').close(); });
-$('ordnenweg').onclick = () => { fokus = {...fokus, [ordnenArt]: [], [ordnenArt + '_aus']: []}; sichere(); plaetze(); zeichne(); };
+$('ordnenweg').onclick = () => { const ids = ORDNEN[ordnenArt].liste().map(x => x.id), rest = k => fokus[k].filter(id => !ids.includes(id)); fokus = {...fokus, [ordnenArt]: rest(ordnenArt), [ordnenArt + '_aus']: rest(ordnenArt + '_aus')}; sichere(); plaetze(); zeichne(); };
+$('videothemen').addEventListener('click', e => {
+  const t = e.target.dataset.video; if (!t || t === videothema()) return;
+  wahl.video = t; zeichne();
+  $('videothemen').querySelector('[aria-pressed=true]').focus({preventScroll: true});
+});
 $('quelle').addEventListener('click', e => {
   const q = e.target.dataset.quelle; if (!q || q === quelle()) return;
   fokus = {...fokus, quelle: q}; sichere(); zeichne();
@@ -604,7 +630,7 @@ const verbinden = async () => {
   db.doc('einstellungen/feed').onSnapshot(s => {
     if (s.metadata.hasPendingWrites) return;
     const d = s.exists ? s.data() : {}, vorher = JSON.stringify(fokus);
-    fokus = {...LEER, ...d, quellen: {...d.quellen}, rubriken: {...d.rubriken}, ...Object.fromEntries(['themen', 'reihen', 'reihen_aus', 'reiter', 'reiter_aus'].map(k => [k, Array.isArray(d[k]) ? d[k].map(String) : []]))};
+    fokus = {...LEER, ...d, quellen: {...d.quellen}, rubriken: {...d.rubriken}, ...Object.fromEntries(['themen', 'reihen', 'reihen_aus', 'videothemen', 'videothemen_aus', 'reiter', 'reiter_aus'].map(k => [k, Array.isArray(d[k]) ? d[k].map(String) : []]))};
     if (!s.metadata.fromCache) { clearTimeout(uhrwerk); frei(); }
     if (vorher !== JSON.stringify(fokus)) { if (!$('felder').contains(document.activeElement)) felder(); zeichne(); }
   }, fehler);
@@ -672,10 +698,10 @@ addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news'
 // ---------- Start ----------
 const start = vorher => {
   Object.assign(wahl, vorher?.wahl);
-  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; })]).then(([st, daten, nw, th, za, y]) => {
+  Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; }), hol('themenvideos.json').catch(e => { console.error(e); return tv; })]).then(([st, daten, nw, th, za, y, v]) => {
     const d = new Date(st.stand), alt = Math.floor((Date.now() - d) / 36e5);
     $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}${alt >= 14 ? ` – veraltet, seit ${alt} Stunden kein Abruf` : ''}`;
-    sendungen = st.reihen; folgen = daten; yt = y;
+    sendungen = st.reihen; folgen = daten; yt = y; tv = v;
     info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
     filterZeigen(); felder(); zeichne(); verbinden();
   }).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
