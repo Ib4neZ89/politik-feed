@@ -1,10 +1,39 @@
 // Holt die verschlüsselten Dateien, entschlüsselt sie auf dem Gerät und hält den letzten Stand für unterwegs vor.
-const HUELLE = 'huelle-1', DATEN = 'daten-1', TRESOR = 'tresor';
+const HUELLE = 'huelle-1', DATEN = 'daten-1';
 const SCHALE = ['./', 'feed.html', 'manifest.webmanifest', 'symbol-192.png', 'symbol-512.png', 'symbol-180.png'];
 const JSONS = ['stand.json', 'daten.json', 'youtube.json', 'themenvideos.json', 'news.json', 'themen.json', 'zahlen.json'];
 const BASIS = new URL('./', self.location).pathname;
 const text = new TextEncoder();
 let schluessel = null;
+
+// Der Schlüssel liegt in einer eigenen Datenbank. Den Zwischenspeicher (caches) teilen sich alle Seiten dieser Adresse,
+// das Kochbuch leert ihn bei jeder neuen Version vollständig; dort bleibt nur eine Zweitkopie.
+const tresor = (art, tat) => new Promise((ja, nein) => {
+  const o = indexedDB.open('politik-feed', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('tresor');
+  o.onerror = () => nein(o.error);
+  o.onsuccess = () => {
+    const t = o.result.transaction('tresor', art), a = tat(t.objectStore('tresor'));
+    t.oncomplete = () => { o.result.close(); ja(a.result); };
+    t.onabort = t.onerror = () => { o.result.close(); nein(t.error); };
+  };
+});
+const merke = async bits => {
+  const wege = await Promise.allSettled([
+    tresor('readwrite', s => s.put(bits, 'schluessel')),
+    caches.open('tresor').then(c => c.put('schluessel', new Response(bits)))
+  ]);
+  if (wege.every(w => w.status === 'rejected')) throw wege[0].reason;
+};
+const gemerkt = async () => {
+  const db = await tresor('readonly', s => s.get('schluessel')).catch(() => null);
+  if (db) return db;
+  const r = await caches.open('tresor').then(c => c.match('schluessel'));
+  if (!r) return null;
+  const bits = await r.arrayBuffer();
+  await merke(bits).catch(() => {});
+  return bits;
+};
 
 self.addEventListener('install', e => e.waitUntil(caches.open(HUELLE).then(c => c.addAll(SCHALE.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
@@ -14,9 +43,8 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 self.addEventListener('message', e => { if (e.data === 'schluessel') { schluessel = null; e.ports[0]?.postMessage('ok'); } });
 
 const lade = () => schluessel ??= (async () => {
-  const r = await caches.open(TRESOR).then(c => c.match('schluessel'));
-  if (!r) throw Error('Kein Schlüssel');
-  const roh = await r.arrayBuffer();
+  const roh = await gemerkt();
+  if (!roh) throw Error('Kein Schlüssel');
   return {
     enc: await crypto.subtle.importKey('raw', roh.slice(0, 32), 'AES-GCM', false, ['decrypt']),
     mac: await crypto.subtle.importKey('raw', roh.slice(32), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign'])
