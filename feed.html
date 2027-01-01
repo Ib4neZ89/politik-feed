@@ -761,7 +761,7 @@ const start = vorher => {
   Object.assign(wahl, vorher?.wahl);
   (Object.keys(wuensche).length ? uebernimm() : lade()).then(verbinden).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
 };
-// Abrufen-Knopf je Zeile. Stufe 1: liegt schon ein neuerer Stand bereit, wird er ohne Neuladen gezeigt. Stufe 2 (nur Web-App,
+// Abrufen-Knopf je Zeile. Stufe 1: liegt schon ein neuerer Stand bereit, wird er ohne Neuladen gezeigt. Stufe 2, wenn er für die Zeile nichts Neues bringt (nur Web-App,
 // window.abrufwunsch aus kopf.html): sonst geht ein Abrufwunsch an den PC, und die Seite fragt nach, bis das Ergebnis da ist.
 const MERK = 'politik-feed-wuensche', TAKT = [15, 30, 45, 75];      // Minuten, zu denen der PC nachsieht; um halb läuft der volle Abruf
 let wuensche = {}; try { wuensche = JSON.parse(localStorage.getItem(MERK)) || {}; } catch (e) { console.error(e); }
@@ -816,13 +816,14 @@ $('videos').addEventListener('click', async e => {
   k.setAttribute('aria-busy', 'true');
   let text;
   try {
-    if (await pruefe()) text = z in wuensche ? warteText(z) : `${neuText(z, vorher)}. Stand: ${wannText(standTeil[z]?.zeit || standZeit)}`;
+    const neuer = await pruefe(), stand = wannText(standTeil[z]?.zeit || standZeit);
+    if (neuer && (!window.abrufwunsch || folgenVon(z).some(u => !vorher.includes(u)))) text = z in wuensche ? warteText(z) : `${neuText(z, vorher)}. Stand: ${stand}`;
     else if (!window.abrufwunsch) text = `Kein neuerer Stand vorhanden. Letzter Abruf: ${wannText(standTeil[z]?.zeit || standZeit)}`;
     else if (z in wuensche) text = warteText(z);
     else {
       text = 'Der Abruf konnte nicht angefordert werden. Bitte die Verbindung prüfen.';
       const zeit = Date.now(); await window.abrufwunsch(z);
-      wuensche[z] = {zeit, da: vorher}; merkeWuensche();
+      wuensche[z] = {zeit, da: folgenVon(z)}; merkeWuensche();
       text = warteText(z);
     }
   } catch (x) { console.error(x); text = x.anzeige || text || 'Abruf fehlgeschlagen. Bitte die Verbindung prüfen.'; }
