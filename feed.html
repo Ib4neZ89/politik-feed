@@ -30,6 +30,44 @@ if (!navigator.serviceWorker?.controller) location.replace('./' + location.hash)
     })
   };
   window.claude = {use: async n => n === 'db' ? db : null};
+  // Abrufwunsch für eine Zeile an den PC (scripts/wunsch.py): ein Eintrag im Text von Issue 1 des eigenen Repositorys.
+  // Öffentlich lesbar, aber aus dem Zugangsschlüssel abgeleitet, niemand sieht, welche Zeile gemeint ist. Der GitHub-Schlüssel
+  // (nur Recht „Issues“) liegt auf diesem Gerät in derselben Datenbank wie der Zugangsschlüssel.
+  const tresor = (art, tat) => new Promise((ja, nein) => {
+    const o = indexedDB.open('politik-feed', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('tresor');
+    o.onerror = () => nein(o.error);
+    o.onsuccess = () => {
+      const t = o.result.transaction('tresor', art), a = tat(t.objectStore('tresor'));
+      t.oncomplete = () => { o.result.close(); ja(a.result); };
+      t.onabort = t.onerror = () => { o.result.close(); nein(t.error); };
+    };
+  });
+  const sagt = text => Object.assign(Error(text), {anzeige: text});
+  const ISSUES = 'https://api.github.com/repos/Ib4neZ89/politik-feed/issues';
+  const ruf = async (k, pfad, methode, daten) => {
+    const r = await fetch(ISSUES + pfad, {method: methode, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000), body: daten && JSON.stringify(daten),
+      headers: {Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + k}});
+    if (r.status === 401) { await tresor('readwrite', s => s.delete('github')); throw sagt('GitHub lehnt den Schlüssel ab, er ist falsch oder abgelaufen. Beim nächsten Klick kannst du einen neuen eintragen.'); }
+    if (r.status === 403 && methode !== 'GET') { await tresor('readwrite', s => s.delete('github')); throw sagt('Dem GitHub-Schlüssel fehlt das Recht „Issues: Read and write“ für politik-feed. Beim nächsten Klick kannst du einen neuen eintragen.'); }
+    if (methode === 'GET' && r.status === 404) return null;
+    if (!r.ok) throw sagt(`GitHub hat den Abrufwunsch nicht angenommen (${r.status}).`);
+    return r.json();
+  };
+  window.abrufwunsch = async zeile => {
+    const k = await tresor('readonly', s => s.get('github')) || await window.frageSchluessel();
+    if (!k) throw sagt('Kein Abruf angefordert, der GitHub-Schlüssel fehlt noch.');
+    const text = new TextEncoder(), bits = await tresor('readonly', s => s.get('schluessel'));
+    if (!bits) throw Error('Kein Zugangsschlüssel');
+    const mac = await crypto.subtle.importKey('raw', bits.slice(32), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']), wann = Math.floor(Date.now() / 1000);
+    const probe = [...new Uint8Array(await crypto.subtle.sign('HMAC', mac, text.encode(`wunsch:${zeile}:${wann}`)))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const da = await ruf(k, '/1', 'GET');
+    const alte = (da?.body || '').split(/\s+/).filter(z => /^\d{10}\.[0-9a-f]{32}$/.test(z) && +z.slice(0, 10) > wann - 43200).slice(-60);
+    const body = [...alte, `${wann}.${probe}`].join('\n');
+    if (da) await ruf(k, '/1', 'PATCH', {body});
+    else if ((await ruf(k, '', 'POST', {title: 'Abrufwünsche der Web-App (automatisch)', body})).number !== 1) throw sagt('Der Eintrag bei GitHub liegt an der falschen Stelle, bitte melden.');
+    await tresor('readwrite', s => s.put(k, 'github'));
+  };
 }
 </script>
 <meta charset="utf-8">
@@ -94,6 +132,7 @@ button{cursor:pointer;font-weight:600}
 @media(prefers-reduced-motion:reduce){.abruf[aria-busy=true] svg{animation:none;opacity:.4}}
 .abrufinfo{margin:0 0 10px;color:var(--mut);font-size:14px}
 .abrufinfo:empty{display:none}
+.abruf.wartet{border-color:var(--akzent);color:var(--akzent)}
 .band{list-style:none;margin:0 calc(-1*var(--rand));padding:0 var(--rand) 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:var(--rand);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .band li{flex:0 0 clamp(230px,72vw,270px);scroll-snap-align:start}
 .band article,.band article>a{height:100%}
@@ -296,9 +335,11 @@ const karte = f => `<li><article><a href="${link(f.url)}" ${ziel}><div class="bi
   ${Date.now() - new Date(f.zeit) < 864e5 ? '<span class="neu">Neu</span>' : ''}<span class="dauer">${+f.minuten} min</span></div>
   <div class="text"><h3>${esc(f.titel)}</h3>${f.thema ? `<p class="thema">${esc(f.thema)}</p>` : ''}<p class="zeit">${esc(zeit(f))}</p></div></a></article></li>`;
 const RUND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.7L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.7L20 15M20 20v-5h-5"/></svg>';
-const zeile = (s, folgen) => `<section class="reihe" data-reihe="${esc(s.id)}" aria-label="${esc(s.name)}"><div class="kopf"><h2>${esc(s.name)}</h2><span>${esc(s.zusatz || (s.nachrichten ? '' : s.sender))}</span>
+const infos = {};                    // Meldung unter dem Zeilentitel, bleibt beim Neuzeichnen stehen
+const zeilenname = id => `${videothema() === 'politik' ? quelle() : 'themen'}/${id}`;
+const zeile = (s, folgen) => `<section class="reihe" data-reihe="${esc(s.id)}" data-zeile="${esc(zeilenname(s.id))}" aria-label="${esc(s.name)}"><div class="kopf"><h2>${esc(s.name)}</h2><span>${esc(s.zusatz || (s.nachrichten ? '' : s.sender))}</span>
   ${folgen.length ? '<button type="button" class="pfeil" aria-label="Zurück" disabled></button><button type="button" class="pfeil vor" aria-label="Weiter"></button>' : ''}
-  <button type="button" class="abruf" aria-label="${esc(s.name)}: neuen Stand abrufen" title="Neuen Stand abrufen">${RUND}</button></div><p class="abrufinfo" role="status"></p>
+  <button type="button" class="abruf${zeilenname(s.id) in wuensche ? ' wartet' : ''}" aria-label="${esc(s.name)}: abrufen" title="Diese Zeile abrufen">${RUND}</button></div><p class="abrufinfo" role="status">${esc(infos[zeilenname(s.id)] || '')}</p>
   ${folgen.length ? `<ul class="band">${folgen.map(karte).join('')}</ul>` : `<p class="leer">${esc(s.grund || 'Keine Folge gefunden')}</p>`}</section>`;
 const pfeile = b => { const [zur, vor] = b.parentNode.querySelectorAll('.pfeil'); zur.disabled = b.scrollLeft < 8; vor.disabled = b.scrollLeft + b.clientWidth > b.scrollWidth - 8; };
 const pfeileAlle = () => document.querySelectorAll('.band').forEach(pfeile);
@@ -705,43 +746,94 @@ $('pinform').addEventListener('submit', e => {
 addEventListener('hashchange', () => { if (rubrikJetzt() || ansicht() === 'news') zeichneKopf(); neu(); scrollTo(0, 0); });
 
 // ---------- Start ----------
-let geladen = '';                    // Zeitpunkt des Abrufs, der gerade angezeigt wird
+let geladen = '', standZeit = '', standTeil = {};      // der Stand, der gerade angezeigt wird
 const lade = () => Promise.all([hol('stand.json'), hol('daten.json'), hol('news.json'), hol('themen.json'), hol('zahlen.json').catch(e => { console.error(e); return {}; }), hol('youtube.json').catch(e => { console.error(e); return yt; }), hol('themenvideos.json').catch(e => { console.error(e); return tv; })]).then(([st, daten, nw, th, za, y, v]) => {
-    geladen = st.stand;
+    geladen = kennungStand(st); standZeit = st.stand; standTeil = st.teil || {};
     const d = new Date(st.stand), alt = Math.floor((Date.now() - d) / 36e5);
     $('stand').textContent = `Stand: ${tag.format(d)}, ${uhr.format(d)} ${zone(d)}${alt >= 14 ? ` – veraltet, seit ${alt} Stunden kein Abruf` : ''}`;
     sendungen = st.reihen; folgen = daten; yt = y; tv = v;
     info = st.news; themen = th; zahlen = za; news = nw.map(m => ({...m, t: +new Date(m.zeit)}));
     videoStand = '';
     filterZeigen(); felder(); zeichne();
+    return st;
   });
 const start = vorher => {
   Object.assign(wahl, vorher?.wahl);
-  lade().then(verbinden).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
+  (Object.keys(wuensche).length ? uebernimm() : lade()).then(verbinden).catch(e => { console.error(e); $('stand').textContent = 'Der Feed konnte nicht geladen werden. Bitte die Seite neu laden.'; });
 };
-// Abrufen-Knopf je Zeile: holt den neuesten hochgeladenen Stand, ohne die Seite neu zu laden
+// Abrufen-Knopf je Zeile. Stufe 1: liegt schon ein neuerer Stand bereit, wird er ohne Neuladen gezeigt. Stufe 2 (nur Web-App,
+// window.abrufwunsch aus kopf.html): sonst geht ein Abrufwunsch an den PC, und die Seite fragt nach, bis das Ergebnis da ist.
+const MERK = 'politik-feed-wuensche', TAKT = [15, 30, 45, 75];      // Minuten, zu denen der PC nachsieht; um halb läuft der volle Abruf
+let wuensche = {}; try { wuensche = JSON.parse(localStorage.getItem(MERK)) || {}; } catch (e) { console.error(e); }
+const merkeWuensche = () => { try { localStorage.setItem(MERK, JSON.stringify(wuensche)); } catch (e) { console.error(e); } };
+const wannText = s => { const d = new Date(s); return `${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`; };
+const um = t => { const d = new Date(t); return `${uhr.format(d)} ${zone(d)}`; };
+const naechster = t => { const d = new Date(t), m = d.getMinutes(); d.setMinutes(TAKT.find(x => x > m), 0, 0); return +d; };
+const kennungStand = st => JSON.stringify([st.stand, st.teil]);
+const folgenVon = k => { const [q, id] = k.split('/'); return (q === 'themen' ? tv.videos : q === 'youtube' ? yt.videos : folgen).filter(f => f.reihe === id).map(f => f.url); };
+const sage = (k, text) => {
+  if (text) infos[k] = text; else delete infos[k];
+  const z = [...document.querySelectorAll('.reihe')].find(x => x.dataset.zeile === k); if (!z) return;
+  z.querySelector('.abrufinfo').textContent = text || '';
+  z.querySelector('.abruf').classList.toggle('wartet', k in wuensche);
+};
+const neuText = (k, vorher, gestoert) => {
+  const n = folgenVon(k).filter(u => !vorher.includes(u)).length;
+  return (n ? `${n} ${n === 1 ? 'neues Video' : 'neue Videos'}` : 'Nichts Neues in dieser Zeile') + (gestoert ? ', die Quelle war nicht vollständig lesbar' : '');
+};
+const warteText = k => {
+  const w = wuensche[k], t = naechster(w.zeit);
+  return Date.now() < t + 10 * 6e4 ? `Abruf angefordert um ${um(w.zeit)}. Dein PC startet ihn um ${um(t)}, die Zeile aktualisiert sich kurz danach von selbst.`
+    : `Abruf angefordert um ${um(w.zeit)}, noch kein Ergebnis. Ist der PC an und angemeldet? Sobald er läuft, holt er den Abruf nach.`;
+};
+// Lädt alle Daten neu und lässt Rollposition und Fokus stehen; meldet erledigte Wünsche
+const uebernimm = async () => {
+  const vorher = Object.fromEntries(Object.keys(wuensche).map(k => [k, folgenVon(k)]));
+  const rollen = new Map([...document.querySelectorAll('.reihe')].map(x => [x.dataset.zeile, x.querySelector('.band')?.scrollLeft || 0]));
+  const fokusZeile = document.activeElement?.closest?.('.abruf') && document.activeElement.closest('.reihe').dataset.zeile;
+  const st = await lade();
+  for (const k of Object.keys(wuensche)) {
+    const teil = st.teil?.[k], erledigt = [teil?.zeit, st.stand].filter(z => z && new Date(z) >= wuensche[k].zeit - 6e4).sort((a, b) => new Date(b) - new Date(a))[0];
+    if (!erledigt) { sage(k, warteText(k)); continue; }
+    const bekannt = wuensche[k].da || vorher[k]; delete wuensche[k];
+    sage(k, `${neuText(k, bekannt, teil?.gestoert && erledigt === teil.zeit)}. Abgerufen: ${wannText(erledigt)}`);
+  }
+  merkeWuensche();
+  document.querySelectorAll('.reihe').forEach(x => {
+    const b = x.querySelector('.band'); if (b) b.scrollLeft = rollen.get(x.dataset.zeile) || 0;
+    if (x.dataset.zeile === fokusZeile) x.querySelector('.abruf').focus({preventScroll: true});
+  });
+};
+let prueft = null;
+const pruefe = () => prueft ??= (async () => {        // true: es gab einen neueren Stand
+  if (!geladen || kennungStand(await hol('stand.json')) === geladen) return false;
+  await uebernimm(); return true;
+})().finally(() => { prueft = null; });
+window.neuerStand = pruefe;
 $('videos').addEventListener('click', async e => {
   const k = e.target.closest('.abruf'); if (!k || k.getAttribute('aria-busy')) return;
-  const id = k.closest('.reihe').dataset.reihe, da = () => reihen().find(r => r.id === id)?.folgen.map(f => f.url) || [];
-  const finde = () => [...document.querySelectorAll('.reihe')].find(x => x.dataset.reihe === id);
+  const z = k.closest('.reihe').dataset.zeile, vorher = folgenVon(z);
   k.setAttribute('aria-busy', 'true');
   let text;
   try {
-    const st = await hol('stand.json'), wann = s => { const d = new Date(s); return `${tag.format(d)}, ${uhr.format(d)} ${zone(d)}`; };
-    if (st.stand === geladen) text = `Kein neuerer Stand vorhanden. Letzter Abruf: ${wann(geladen)}`;
+    if (await pruefe()) text = z in wuensche ? warteText(z) : `${neuText(z, vorher)}. Stand: ${wannText(standTeil[z]?.zeit || standZeit)}`;
+    else if (!window.abrufwunsch) text = `Kein neuerer Stand vorhanden. Letzter Abruf: ${wannText(standTeil[z]?.zeit || standZeit)}`;
+    else if (z in wuensche) text = warteText(z);
     else {
-      const vorher = da(), rollen = new Map([...document.querySelectorAll('.reihe')].map(x => [x.dataset.reihe, x.querySelector('.band')?.scrollLeft || 0]));
-      await lade();
-      document.querySelectorAll('.reihe').forEach(x => { const b = x.querySelector('.band'); if (b && x.dataset.reihe !== id) b.scrollLeft = rollen.get(x.dataset.reihe) || 0; });
-      const n = da().filter(u => !vorher.includes(u)).length;
-      text = `${n ? `${n} ${n === 1 ? 'neues Video' : 'neue Videos'}` : 'Aktualisiert, in dieser Zeile nichts Neues'}. Stand: ${wann(geladen)}`;
+      text = 'Der Abruf konnte nicht angefordert werden. Bitte die Verbindung prüfen.';
+      const zeit = Date.now(); await window.abrufwunsch(z);
+      wuensche[z] = {zeit, da: vorher}; merkeWuensche();
+      text = warteText(z);
     }
-  } catch (x) { console.error(x); text = 'Abruf fehlgeschlagen. Bitte die Verbindung prüfen.'; }
+  } catch (x) { console.error(x); text = x.anzeige || text || 'Abruf fehlgeschlagen. Bitte die Verbindung prüfen.'; }
   k.removeAttribute('aria-busy');
-  const z = finde(); if (!z) return;
-  z.querySelector('.abrufinfo').textContent = text;
-  if (!k.isConnected) z.querySelector('.abruf').focus({preventScroll: true});
+  sage(z, text);
 });
+setInterval(() => {
+  if (document.hidden || !Object.keys(wuensche).length) return;
+  Object.keys(wuensche).forEach(k => sage(k, warteText(k)));
+  pruefe().catch(e => console.error(e));
+}, 15000);
 // ---------- Eigenes Fenster (Claude-Desktop-App) ----------
 const symbol = () => {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -777,7 +869,31 @@ window.claude?.hot?.snapshot?.(() => ({wahl}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
 }
 </script>
+<style>
+#ghfrage{overflow:auto}
+#ghfrage form{padding:20px}
+#ghfrage h2{margin:0 0 10px;font-size:20px}
+#ghfrage ol{margin:10px 0 16px;padding-left:22px;line-height:1.5}
+#ghfrage input{width:100%;box-sizing:border-box;min-height:44px;margin:6px 0 14px}
+#ghfrage .reihe2{display:flex;gap:10px;flex-wrap:wrap}
+#ghfrage button{min-height:44px}
+</style>
+<dialog id="ghfrage" aria-labelledby="ghtitel"><form method="dialog">
+<h2 id="ghtitel">GitHub-Schlüssel eintragen</h2>
+<p>Einmal je Gerät. Damit sagt der Button deinem PC, welche Zeile er abrufen soll.</p>
+<ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Politik-Feed&description=Abrufen-Button&expires_in=366&issues=write" target="_blank" rel="noopener">Schlüssel bei GitHub anlegen</a></li>
+<li>„Repository access“: <b>Only select repositories</b>, dann nur <b>politik-feed</b> wählen</li>
+<li>„Permissions“: nur <b>Issues</b> mit <b>Read and write</b></li>
+<li>„Generate token“, kopieren und hier einfügen</li></ol>
+<label for="ghk">GitHub-Schlüssel</label><input id="ghk" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+<div class="reihe2"><button value="ja">Speichern und abrufen</button><button value="nein" formnovalidate>Abbrechen</button></div>
+</form></dialog>
 <script>
+window.frageSchluessel = () => new Promise(fertig => {
+  const d = document.getElementById('ghfrage'), f = document.getElementById('ghk');
+  f.value = ''; d.returnValue = ''; d.showModal();
+  d.onclose = () => { const k = f.value.trim(); f.value = ''; fertig(d.returnValue === 'ja' && k ? k : ''); };
+});
 {
   // Installieren: Android und Chrome/Edge am PC bieten es über dieses Ereignis an, iPhone und iPad nur im Teilen-Menü
   const knopf = document.getElementById('fenster');
@@ -787,15 +903,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude
   });
   addEventListener('appinstalled', () => { knopf.hidden = true; });
   // Aus dem Hintergrund zurück: neuen Stand laden, wenn es einen gibt
-  let geladen = Date.now(), stand = null;
-  const hole = () => fetch('stand.json').then(r => r.ok ? r.json() : null).then(s => s?.stand ?? null).catch(() => null);
-  hole().then(s => { stand = s; });
-  document.addEventListener('visibilitychange', async () => {
-    if (document.hidden || Date.now() - geladen < 10 * 6e4) return;
-    geladen = Date.now();
-    const s = await hole();
-    if (s && stand && s !== stand) location.reload();
-  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) window.neuerStand?.().catch(e => console.error(e)); });
 }
 </script>
 </body>
